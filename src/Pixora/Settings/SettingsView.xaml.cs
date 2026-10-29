@@ -29,6 +29,7 @@ public partial class SettingsView : UserControl
     {
         ShowShortcut();
         ShowFolder();
+        ShowStartup();
         var configured = AppSettings.Current.CaptureHotkey;
         if (Host is { ActiveHotkey: var active } && active != configured)
             SetStatus(ShortcutStatus, $"{configured} is used by another app, so it isn't active. Choose a different shortcut.", warning: true);
@@ -181,6 +182,37 @@ public partial class SettingsView : UserControl
         else if (count > 0)
             message += " Earlier captures stay in the previous folder.";
         SetStatus(FolderStatus, message, warning: false);
+    }
+
+    // ---- start with Windows -------------------------------------------------------------------
+
+    bool _showingStartup;
+
+    /// <summary>Reads the registry each time, so a change made in Windows' Startup apps shows up here.</summary>
+    void ShowStartup()
+    {
+        _showingStartup = true;
+        StartWithWindowsToggle.IsChecked = StartupRegistration.IsEnabled;
+        _showingStartup = false;
+    }
+
+    void StartWithWindows_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showingStartup)
+            return;
+        bool enable = StartWithWindowsToggle.IsChecked == true;
+        try
+        {
+            StartupRegistration.SetEnabled(enable);
+            SetStatus(StartupStatus, enable
+                ? "Pixora will start in the notification area the next time you sign in."
+                : "Pixora won't start when you sign in.", warning: false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            SetStatus(StartupStatus, $"Windows didn't allow the change: {ex.Message}", warning: true);
+        }
+        ShowStartup();
     }
 
     void SetStatus(TextBlock target, string text, bool warning)

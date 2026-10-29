@@ -34,6 +34,8 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 - Capture shortcut: click the box and press a new combination (needs Ctrl/Alt/Shift/Win, except F1–F24,
   Print Screen, Pause and Scroll Lock); shortcuts already taken by another app are refused
 - Save location for captures, with an offer to move existing captures to the new folder
+- Start with Windows: Pixora starts in the notification area at sign-in (no splash, no window), via the per-user
+  Run key; switching it off in Windows Settings › Apps › Startup is respected
 
 **Capture history**
 - Every capture is kept automatically in `Pictures\Pixora Screenshots` (or the folder chosen in Settings) as `Pixora_yyyy-MM-dd_HH-mm-ss.png`
@@ -101,7 +103,7 @@ src/Pixora/
   Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
   Editor/    AnnotationCanvas (render + input), EditorWindow, UndoStack, Model/ (annotations, document)
   IO/        ProjectFile (.pixora save/load, export)
-  Settings/  AppSettings (settings.json), Hotkey, SettingsView (Settings page)
+  Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page)
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
   Native/    P/Invoke declarations
@@ -113,4 +115,3 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 - Screen video recording (Media Foundation / MP4)
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)
-- Start with Windows
