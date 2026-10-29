@@ -71,6 +71,16 @@
                                    Text="Closing this window keeps Pixora in the notification area next to the clock, with your shortcut still active. Click the icon to reopen Pixora; right-click it to capture or to exit."/>
                         <TextBlock Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Don't see the icon? Windows may have tucked it under the ^ arrow. Drag it next to the clock, or turn Pixora on in Windows Settings › Personalization › Taskbar › Other system tray icons."/>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,14,0,12"/>
+                        <CheckBox x:Name="StartWithWindowsToggle" Style="{StaticResource ToggleSwitch}"
+                                  Checked="StartWithWindows_Changed" Unchecked="StartWithWindows_Changed">
+                            <StackPanel>
+                                <TextBlock Text="Start with Windows" FontWeight="SemiBold"/>
+                                <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                                           Text="Pixora starts quietly in the notification area when you sign in, so your shortcut works straight away."/>
+                            </StackPanel>
+                        </CheckBox>
+                        <TextBlock x:Name="StartupStatus" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
