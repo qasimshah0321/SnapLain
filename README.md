@@ -3,6 +3,18 @@
 A small Windows screen-capture and annotation tool (C# / WPF / .NET 8).
 Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
 
+## Screenshots
+
+**Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay), browse
+recent captures, and change the save folder and capture shortcut under Settings.
+
+![Pixora main window](screenshots/Mainwindow.png)
+
+**Editor**: annotate a capture with arrows, lines, shapes, highlights, blur, numbered steps, text and the eraser;
+pick a colour and width at the top right; save, export, copy, or use **Share** to print, email or send to WhatsApp.
+
+![Pixora editor](screenshots/editor.png)
+
 ## Features
 
 **Capture**
