@@ -1,0 +1,414 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using Pixora.Capture;
+using Pixora.Editor;
+using Pixora.Editor.Model;
+using Pixora.IO;
+using Pixora.Settings;
+using Pixora.Theme;
+using static Pixora.Native.NativeMethods;
+
+namespace Pixora;
+
+/// <summary>One row of the capture history.</summary>
+public sealed record CaptureItem(string Path, string Name, string Detail, ImageSource? Thumbnail);
+
+public partial class MainWindow : Window
+{
+    const int CaptureHotkeyId = 0x5058; // "PX"
+    const int DelaySeconds = 3;
+    const int MaxHistory = 200;
+    const int ThumbWidth = 208, ThumbHeight = 128; // 2× the list's 104×64 tile, for high-DPI screens
+
+    // Thumbnails keyed by path and write time, so refreshing the list only decodes new files.
+    readonly Dictionary<(string, DateTime), (ImageSource? Thumb, int Width, int Height)> _thumbs = new();
+    IntPtr _hwnd;
+    TrayIcon? _tray;
+    bool _busy;
+    bool _exiting;
+    int _refreshVersion;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DarkChrome.Apply(this);
+        ShowFolder();
+        CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
+        CaptureLibrary.Changed += () => _ = RefreshCapturesAsync();
+        Activated += (_, _) => _ = RefreshCapturesAsync();
+    }
+
+    /// <summary>The capture shortcut currently registered with Windows; null if none could be.</summary>
+    public Hotkey? ActiveHotkey { get; private set; }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
+        _tray = new TrayIcon(this);
+
+        var configured = AppSettings.Current.CaptureHotkey;
+        if (!configured.IsValid)
+            AppSettings.Current.CaptureHotkey = configured = Hotkey.Default;
+        if (Register(configured))
+            ActiveHotkey = configured;
+        ShowHotkey();
+    }
+
+    /// <summary>Closing the window only hides it: Pixora keeps running in the notification area.</summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_exiting)
+            return;
+        e.Cancel = true;
+        Hide();
+        if (!AppSettings.Current.TrayHintShown)
+        {
+            _tray?.ShowNotification("Pixora is still running",
+                ActiveHotkey is Hotkey hotkey
+                    ? $"Press {hotkey} to capture, or use the Pixora icon in the notification area. Right-click it to exit."
+                    : "Use the Pixora icon in the notification area to capture. Right-click it to exit.");
+            AppSettings.Current.TrayHintShown = true;
+            AppSettings.Current.Save();
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        UnregisterHotKey(_hwnd, CaptureHotkeyId);
+        _tray?.Dispose();
+        base.OnClosed(e);
+    }
+
+    IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == CaptureHotkeyId)
+        {
+            if (SettingsPage.IsRecording && IsActive)
+                SettingsPage.OnActiveHotkeyPressed();
+            else
+                CaptureRegion();
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    // ---- capture shortcut ----------------------------------------------------------------------
+
+    bool Register(Hotkey hotkey) =>
+        RegisterHotKey(_hwnd, CaptureHotkeyId, hotkey.NativeModifiers | MOD_NOREPEAT, hotkey.VirtualKey);
+
+    /// <summary>
+    /// Makes <paramref name="hotkey"/> the global capture shortcut. If another app already owns it,
+    /// returns false and the current shortcut stays active.
+    /// </summary>
+    public bool ChangeHotkey(Hotkey hotkey)
+    {
+        if (ActiveHotkey == hotkey)
+            return true;
+        if (ActiveHotkey is not null)
+            UnregisterHotKey(_hwnd, CaptureHotkeyId);
+        bool changed = Register(hotkey);
+        if (changed)
+            ActiveHotkey = hotkey;
+        else if (ActiveHotkey is Hotkey previous && !Register(previous))
+            ActiveHotkey = null;
+        ShowHotkey();
+        return changed;
+    }
+
+    void ShowHotkey()
+    {
+        string? shortcut = ActiveHotkey?.ToString();
+        HotkeyText.Text = shortcut is not null
+            ? $"Press {shortcut} anywhere to capture"
+            : $"{AppSettings.Current.CaptureHotkey} is in use by another app — choose another in Settings";
+        CaptureCard.ToolTip = shortcut is not null ? $"Drag a region or click a window ({shortcut})" : "Drag a region or click a window";
+        _tray?.SetHotkey(shortcut);
+    }
+
+    // ---- window and tray -----------------------------------------------------------------------
+
+    /// <summary>Brings the window back from the tray (or from behind other windows).</summary>
+    public void ShowFromTray(bool settings = false)
+    {
+        if (settings)
+            SettingsTab.IsChecked = true;
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    /// <summary>Quits Pixora: closes the editors (each keeps its capture), then the window and tray icon.</summary>
+    public void ExitApplication()
+    {
+        foreach (var window in Application.Current.Windows.OfType<Window>().Where(w => w != this).ToList())
+            window.Close();
+        if (Application.Current.Windows.OfType<Window>().Any(w => w != this))
+        {
+            ShowFromTray(); // an editor with unsaved changes was kept open
+            return;
+        }
+        _exiting = true;
+        Close();
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>Shows a Windows notification from the tray icon.</summary>
+    public void Notify(string title, string text) => _tray?.ShowNotification(title, text);
+
+    /// <summary>Windows is signing out: keep what is open in capture editors and let the window close.</summary>
+    public void PrepareForSessionEnd()
+    {
+        foreach (var editor in CaptureEditors())
+            editor.AutoSave();
+        _exiting = true;
+    }
+
+    void Page_Checked(object sender, RoutedEventArgs e)
+    {
+        if (CapturesPage is null || SettingsPage is null)
+            return; // raised while the window is still being built
+        bool settings = SettingsTab.IsChecked == true;
+        SettingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+        CapturesPage.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
+        if (settings)
+            SettingsPage.Refresh();
+    }
+
+    void ShowFolder()
+    {
+        FolderText.Text = CaptureLibrary.Folder;
+        FolderText.ToolTip = CaptureLibrary.Folder;
+    }
+
+    // ---- captures ------------------------------------------------------------------------------
+
+    public void CaptureRegion() => _ = RunCapture(hide => CaptureService.CaptureInteractiveAsync(hide));
+
+    public void CaptureScrolling() => _ = RunCapture(hide => CaptureService.CaptureScrollingAsync(hide));
+
+    public void CaptureFullscreen() => _ = RunCapture(async hide => await CaptureService.CaptureFullscreenAsync(hide));
+
+    public void CaptureDelayed() => _ = RunCapture(hide => CaptureService.CaptureInteractiveAsync(hide, DelaySeconds * 1000));
+
+    void Capture_Click(object sender, RoutedEventArgs e) => CaptureRegion();
+
+    void Scrolling_Click(object sender, RoutedEventArgs e) => CaptureScrolling();
+
+    void Fullscreen_Click(object sender, RoutedEventArgs e) => CaptureFullscreen();
+
+    void Delayed_Click(object sender, RoutedEventArgs e) => CaptureDelayed();
+
+    void Open_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = EditorWindow.OpenFilter };
+        if (dialog.ShowDialog(this) == true)
+            EditorWindow.OpenFile(dialog.FileName, this);
+    }
+
+    /// <summary>
+    /// Starting a capture saves the previous capture to the screenshot folder and hides its editor,
+    /// so it stays out of the new shot. A successful capture replaces it; a cancelled one brings it back.
+    /// </summary>
+    async Task RunCapture(Func<Window?, Task<BitmapSource?>> capture)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        var previous = CaptureEditors();
+        foreach (var editor in previous)
+        {
+            editor.AutoSave();
+            editor.Hide();
+        }
+        bool replaced = false;
+        try
+        {
+            // The window is hidden for the shot only if it is showing; started from the tray it stays hidden.
+            if (await capture(IsVisible ? this : null) is BitmapSource image)
+            {
+                foreach (var editor in previous)
+                    editor.Close();
+                replaced = true;
+                new EditorWindow(new SnapDocument(image), capturedAt: DateTime.Now).Show();
+            }
+        }
+        finally
+        {
+            if (!replaced)
+                foreach (var editor in previous)
+                    editor.Show();
+            _busy = false;
+        }
+    }
+
+    static List<EditorWindow> CaptureEditors() =>
+        Application.Current.Windows.OfType<EditorWindow>().Where(w => w.IsCapture).ToList();
+
+    // ---- capture history -------------------------------------------------------------------
+
+    async Task RefreshCapturesAsync()
+    {
+        int version = ++_refreshVersion;
+        var items = await Task.Run(() => CaptureLibrary.List(MaxHistory).Select(LoadItem).ToList());
+        Dispatcher.Invoke(() => ShowCaptures(items, version));
+    }
+
+    void ShowCaptures(List<CaptureItem> items, int version)
+    {
+        if (version != _refreshVersion)
+            return; // a newer refresh superseded this one
+
+        string? selected = (CaptureList.SelectedItem as CaptureItem)?.Path;
+        CaptureList.ItemsSource = items;
+        CaptureList.SelectedItem = items.FirstOrDefault(i => i.Path == selected);
+        CountText.Text = items.Count.ToString();
+        EmptyState.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    CaptureItem LoadItem(CaptureEntry entry)
+    {
+        var file = new FileInfo(entry.Path);
+        var key = (entry.Path, file.LastWriteTimeUtc);
+        (ImageSource? Thumb, int Width, int Height) info;
+        lock (_thumbs)
+        {
+            if (!_thumbs.TryGetValue(key, out info))
+                _thumbs[key] = info = LoadThumbnail(entry.Path);
+        }
+
+        string size = info.Width > 0 ? $"{info.Width} × {info.Height}  ·  " : "";
+        string detail = $"{FriendlyTime(entry.TakenAt)}  ·  {size}{FormatBytes(file.Exists ? file.Length : 0)}";
+        return new CaptureItem(entry.Path, entry.Name, detail, info.Thumb);
+    }
+
+    /// <summary>Decodes a small copy of the image's top-left area, detached from the full-size bitmap.</summary>
+    static (ImageSource?, int, int) LoadThumbnail(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+            int width = frame.PixelWidth, height = frame.PixelHeight;
+
+            var scaled = new BitmapImage();
+            scaled.BeginInit();
+            scaled.UriSource = new Uri(path);
+            scaled.CacheOption = BitmapCacheOption.OnLoad;
+            scaled.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            scaled.DecodePixelWidth = Math.Min(ThumbWidth, width);
+            scaled.EndInit();
+
+            // Tall captures (scrolling) would keep a long strip in memory; keep only what the tile shows.
+            var visible = new Int32Rect(0, 0, scaled.PixelWidth, Math.Min(scaled.PixelHeight, ThumbHeight * 2));
+            var cropped = new FormatConvertedBitmap(new CroppedBitmap(scaled, visible), PixelFormats.Bgra32, null, 0);
+            int stride = visible.Width * 4;
+            var pixels = new byte[stride * visible.Height];
+            cropped.CopyPixels(pixels, stride, 0);
+            var thumb = BitmapSource.Create(visible.Width, visible.Height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            thumb.Freeze();
+            return (thumb, width, height);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or FileFormatException)
+        {
+            return (null, 0, 0);
+        }
+    }
+
+    static string FriendlyTime(DateTime time)
+    {
+        string day = time.Date == DateTime.Today ? "Today"
+            : time.Date == DateTime.Today.AddDays(-1) ? "Yesterday"
+            : time.ToString("d MMM yyyy");
+        return $"{day}, {time:T}";
+    }
+
+    static string FormatBytes(long bytes) =>
+        bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+
+    void CaptureList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((e.OriginalSource as DependencyObject)?.FindAncestor<ListBoxItem>() is { DataContext: CaptureItem item })
+            EditorWindow.OpenFile(item.Path, this);
+    }
+
+    void CaptureList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && CaptureList.SelectedItem is CaptureItem item)
+            EditorWindow.OpenFile(item.Path, this);
+    }
+
+    void EditItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is CaptureItem item)
+            EditorWindow.OpenFile(item.Path, this);
+    }
+
+    void CopyItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is not CaptureItem item)
+            return;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(item.Path);
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            var opaque = new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0);
+            opaque.Freeze();
+            Clipboard.SetImage(opaque);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException)
+        {
+            MessageBox.Show(this, $"Couldn't copy {item.Name}:\n{ex.Message}", "Pixora", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    void RevealItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is CaptureItem item)
+            Process.Start("explorer.exe", $"/select,\"{item.Path}\"");
+    }
+
+    void OpenFolder_Click(object sender, RoutedEventArgs e) => OpenCaptureFolder();
+
+    public void OpenCaptureFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(CaptureLibrary.Folder);
+            Process.Start("explorer.exe", $"\"{CaptureLibrary.Folder}\"");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"Couldn't open {CaptureLibrary.Folder}:\n{ex.Message}", "Pixora", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    static CaptureItem? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as CaptureItem;
+}
+
+static class VisualTreeExtensions
+{
+    public static T? FindAncestor<T>(this DependencyObject node) where T : DependencyObject
+    {
+        for (var current = node; current is not null;
+             current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
+            if (current is T match)
+                return match;
+        return null;
+    }
+}

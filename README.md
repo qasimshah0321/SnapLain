@@ -1,0 +1,104 @@
+# Pixora
+
+A small Windows screen-capture and annotation tool (C# / WPF / .NET 8).
+Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
+
+## Features
+
+**Capture**
+- All-in-one capture: the screen freezes, drag to select a region or click to grab the highlighted window
+- Fullscreen (all monitors) and 3-second delayed capture
+- Scrolling capture: pick the area that scrolls (or a window); Pixora scrolls it with the mouse wheel and stitches one tall image.
+  Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
+- Global capture shortcut, **Ctrl+Shift+X** by default (change it in Settings)
+
+**Runs in the background**
+- Closing the window keeps Pixora in the notification area (system tray) with the shortcut still active.
+  Click the tray icon to reopen it; right-click for Capture / Scrolling / Fullscreen / Delayed, the screenshot
+  folder, Settings and **Exit Pixora**
+- Only one Pixora runs at a time: launching it again brings the running one to the front
+
+**Settings** (main window › Settings, stored in `%AppData%\Pixora\settings.json`)
+- Capture shortcut: click the box and press a new combination (needs Ctrl/Alt/Shift/Win, except F1–F24,
+  Print Screen, Pause and Scroll Lock); shortcuts already taken by another app are refused
+- Save location for captures, with an offer to move existing captures to the new folder
+
+**Capture history**
+- Every capture is kept automatically in `Pictures\Pixora Screenshots` (or the folder chosen in Settings) as `Pixora_yyyy-MM-dd_HH-mm-ss.png`
+  (annotations included): when you start the next capture, close the editor, or quit Pixora
+- The main window lists them newest first with thumbnail, time, size and dimensions;
+  double-click (or Enter) opens one in the editor; hover for Edit / Copy / Show in folder
+- Per-monitor DPI aware, so captures are in physical pixels
+
+**Editor**
+- Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H),
+  Blur/pixelate (B), numbered Step (N), Text (T), Eraser (X), Crop (C). Hold Shift to snap lines to 45° or draw squares and circles.
+- Eraser: brush out parts of the markup (arrows, shapes, text, highlights); the screenshot itself stays intact.
+  The Width setting picks the brush size; each stroke is one undo step and is kept in .pixora projects
+- 8-colour palette and stroke widths; picking a style while an object is selected restyles that object
+- Undo/redo (Ctrl+Z / Ctrl+Y), delete the selection (Del), zoom and fit
+- Save as an editable `.pixora` project (Ctrl+S), export PNG/JPEG/BMP (Ctrl+E), copy to clipboard (Ctrl+C)
+- Share menu: **Print** (Ctrl+P; long captures continue over several pages), **Email** (new message in the default
+  mail program with the image attached; mail apps that can't take attachments directly get the Windows share panel),
+  **WhatsApp** (copies the image and opens WhatsApp Desktop, or WhatsApp Web, to paste into a chat) and
+  **More apps** (Windows share panel)
+
+## Branding
+
+`snapit.jpg` (repo root) is the master logo. `tools/BrandAssets` derives the app assets from it into
+`src/Pixora/Assets/`: `emblem.png` (the emblem alone on clean white — splash, beside a live "Pixora" wordmark), `mark.png` (emblem on a white rounded
+tile — in-app brand mark) and `pixora.ico` (16–256 px — exe, taskbar and title bars). After changing the
+logo, regenerate them:
+
+```powershell
+dotnet run --project tools/BrandAssets -- snapit.jpg src/Pixora/Assets
+```
+
+On launch a 3-second splash shows the emblem, the Pixora wordmark and version while the main window loads.
+The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with orange `#FCAA20` as the spark colour.
+
+## Build & run
+
+```powershell
+dotnet build Pixora.sln -c Release
+dotnet run --project src/Pixora
+```
+
+Requires the .NET 8 SDK on Windows 10 or later.
+
+## `.pixora` format
+
+A ZIP file containing:
+- `base.png`: the untouched capture
+- `document.json`: `{ version, nextStep, annotations: [{ "type": "arrow", colorArgb, strokeWidth, x1, y1, x2, y2 }, …] }`
+
+Projects saved as `.snapit` (the app's former name, SnapIT) use the same format and still open.
+
+## Upgrading from SnapIT
+
+On first launch Pixora moves `Pictures\SnapIT Screenshots` to `Pictures\Pixora Screenshots` (if the new folder
+doesn't exist yet); older `SnapIT_*.png` captures keep their names and still appear in the history.
+
+## Layout
+
+```
+src/Pixora/
+  Capture/   ScreenCapture (GDI BitBlt, window enumeration), CaptureOverlay, CaptureService
+  Theme/     PixoraTheme.xaml (palette, icons, control styles), DarkChrome (dark title bar)
+  IO/CaptureLibrary   screenshot folder: auto-save naming and history listing
+  Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
+  Editor/    AnnotationCanvas (render + input), EditorWindow, UndoStack, Model/ (annotations, document)
+  IO/        ProjectFile (.pixora save/load, export)
+  Settings/  AppSettings (settings.json), Hotkey, SettingsView (Settings page)
+  TrayIcon   notification-area icon and menu
+  Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
+  Native/    P/Invoke declarations
+docs/        Snagit study notes, .snag format notes, snag_dump.py
+```
+
+## Roadmap
+
+- Screen video recording (Media Foundation / MP4)
+- Callouts, stamps, cut-out edges, effects (border, shadow)
+- Read-only importer for `.snag` files (see `docs/snag-format.md`)
+- Start with Windows

@@ -1,0 +1,53 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Pixora.Settings;
+
+/// <summary>User preferences, kept in %AppData%\Pixora\settings.json.</summary>
+public sealed class AppSettings
+{
+    /// <summary>Where captures are kept; null means the default (Pictures\Pixora Screenshots).</summary>
+    public string? CaptureFolder { get; set; }
+
+    public Hotkey CaptureHotkey { get; set; } = Hotkey.Default;
+
+    /// <summary>Whether the "still running in the notification area" hint has been shown once.</summary>
+    public bool TrayHintShown { get; set; }
+
+    static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pixora", "settings.json");
+
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+
+    public static AppSettings Current { get; } = Load();
+
+    static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new AppSettings();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Unreadable or corrupt: fall back to defaults; the next save rewrites the file.
+        }
+        return new AppSettings();
+    }
+
+    /// <summary>Writes the settings; returns false if the file couldn't be written.</summary>
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}
