@@ -26,12 +26,11 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 
 **Screen recording**
 - **Record** (or **Ctrl+Alt+R** anywhere): drag an area, click a window or press **F** for the whole screen. A bar
-  below the area lets you check it before anything is recorded (drag again to change it):
-  - the area's size, and **Full screen** to switch to the whole monitor
-  - **Microphone** (your voice) and **System sound** (what the PC plays), each with a **live level meter**, so you can
-    see your voice is picked up before you start; a missing or blocked device says so on the button (**M** / **S**)
-  - **3 s countdown** on or off (**C**); these choices are remembered
-  - **Record** (Enter) and **Cancel** (Esc)
+  below the area keeps it simple: the area's size, **Full screen**, small icons showing whether the microphone and
+  system sound are on, **Record** (Enter) and **Cancel** (Esc). Drag again to change the area.
+- **Settings › Screen recording**: switch **Microphone** (your voice), **System sound** (what the PC plays) and the
+  **3-second countdown** on or off. Each sound source has a **live level meter**, so you can check your voice is picked
+  up; a missing or blocked device says so under its switch
 - Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
@@ -52,6 +51,7 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 **Settings** (main window › Settings, stored in `%AppData%\Pixora\settings.json`)
 - Capture and record-screen shortcuts: click a box and press a new combination (needs Ctrl/Alt/Shift/Win, except
   F1–F24, Print Screen, Pause and Scroll Lock); shortcuts already taken by another app, or by the other action, are refused
+- Screen recording: microphone, system sound and countdown on/off, with live level meters
 - Save location for captures, with an offer to move existing captures to the new folder
 - Start with Windows: Pixora starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
