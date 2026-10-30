@@ -23,10 +23,10 @@ public sealed class RecordingHud : Window
     readonly Ellipse _dot = new() { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), VerticalAlignment = VerticalAlignment.Center };
     readonly Button _pause;
     readonly Path _pauseIcon;
-    readonly Path _micIcon = MakeIcon("IconMic"), _soundIcon = MakeIcon("IconSpeaker");
+    readonly Path _micIcon = MakeIcon("IconMic"), _soundIcon = MakeIcon("IconSpeaker"), _cameraIcon = MakeIcon("IconCamera");
     bool _paused;
 
-    public RecordingHud(Int32Rect area, bool microphone = false, bool systemSound = false)
+    public RecordingHud(Int32Rect area, bool microphone = false, bool systemSound = false, bool camera = false)
     {
         _area = area;
         WindowStyle = WindowStyle.None;
@@ -54,7 +54,7 @@ public sealed class RecordingHud : Window
         row.Children.Add(_dot);
         row.Children.Add(new Border { Width = 8 });
         row.Children.Add(_time);
-        foreach (var icon in new[] { _micIcon, _soundIcon })
+        foreach (var icon in new[] { _micIcon, _soundIcon, _cameraIcon })
         {
             icon.Width = icon.Height = 14;
             icon.Margin = new Thickness(6, 0, 0, 0);
@@ -63,7 +63,8 @@ public sealed class RecordingHud : Window
         }
         _micIcon.ToolTip = "Recording the microphone";
         _soundIcon.ToolTip = "Recording system sound";
-        ShowSources(microphone, systemSound);
+        _cameraIcon.ToolTip = "Recording the camera";
+        ShowSources(microphone, systemSound, camera);
         row.Children.Add(new Border { Width = 1, Margin = new Thickness(8, 6, 4, 6), Background = (Brush)Application.Current.FindResource("BorderBrush") });
         row.Children.Add(_pause);
         row.Children.Add(stop);
@@ -132,12 +133,16 @@ public sealed class RecordingHud : Window
         set => _time.Text = value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"mm\:ss");
     }
 
-    /// <summary>Which sound is being recorded, shown as small icons after the time.</summary>
-    public void ShowSources(bool microphone, bool systemSound)
+    /// <summary>Which sound (and whether the camera) is being recorded, shown as small icons after the time.</summary>
+    public void ShowSources(bool microphone, bool systemSound, bool camera)
     {
         _micIcon.Visibility = microphone ? Visibility.Visible : Visibility.Collapsed;
         _soundIcon.Visibility = systemSound ? Visibility.Visible : Visibility.Collapsed;
+        _cameraIcon.Visibility = camera ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>The camera was closed or wouldn't start: the icon goes, sound stays as it was.</summary>
+    public void HideCamera() => _cameraIcon.Visibility = Visibility.Collapsed;
 
     public void ShowSaving()
     {

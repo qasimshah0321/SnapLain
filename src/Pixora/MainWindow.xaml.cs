@@ -334,17 +334,22 @@ public partial class MainWindow : Window
 
             frame = new RecordingFrame(area);
             frame.Show();
-            hud = new RecordingHud(area, request.Microphone, request.SystemSound);
+            hud = new RecordingHud(area, request.Microphone, request.SystemSound, request.Camera);
             hud.SetShortcut(ActiveHotkeyFor(HotkeyKind.Record)?.ToString());
             _recordingHud = hud;
             hud.Show();
+            // The camera opens first, so its bubble can be placed during the countdown.
+            var camera = request.Camera ? OpenCamera(area, hud) : null;
             if (!await hud.CountdownAsync(request.Countdown ? 3 : 0))
+            {
+                _cameraBubble?.Close(); // cancelled before recording: nothing to keep the camera on for
                 return;
+            }
 
             string path = CaptureLibrary.NewPath(DateTime.Now, ".mp4");
             Directory.CreateDirectory(CaptureLibrary.Folder);
             CaptureLibrary.DeleteUnfinishedRecordings();
-            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound);
+            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound, camera);
             hud.StopRequested += recorder.Stop;
             hud.PauseChanged += paused => recorder.IsPaused = paused;
             _recorder = recorder;
@@ -361,7 +366,7 @@ public partial class MainWindow : Window
                 {
                     // Recording goes on without that sound; say so now rather than when the video turns out silent.
                     hud.ShowSources(request.Microphone && !problems.Any(p => p.Contains("microphone")),
-                        request.SystemSound && !problems.Any(p => p.Contains("system sound")));
+                        request.SystemSound && !problems.Any(p => p.Contains("system sound")), camera?.IsShown == true);
                     Notify("Recording without some sound", string.Join("\n", problems));
                 }
                 await Task.WhenAny(recorder.Completion, WhenStopped(hud, recorder));
@@ -386,9 +391,58 @@ public partial class MainWindow : Window
             _tray?.SetRecording(false);
             hud?.Close();
             frame?.Close();
+            _cameraBubble?.EndRecording(); // stays on screen until its × is clicked
             if (wasVisible)
                 Show();
             _busy = false;
+        }
+    }
+
+    CameraBubble? _cameraBubble;
+
+    /// <summary>
+    /// Opens the camera and its bubble over the area, at the place and size it was last left. A camera that
+    /// won't start says why in the bubble and a notification; the recording goes on without it.
+    /// </summary>
+    CameraOverlay OpenCamera(Int32Rect area, RecordingHud hud)
+    {
+        _cameraBubble?.Close(); // one left open from the last recording
+        var settings = AppSettings.Current;
+        var webcam = new Webcam(settings.CameraId);
+        var overlay = new CameraOverlay(webcam);
+        var bubble = new CameraBubble(webcam, overlay, area, settings.CameraShape, settings.CameraSize, settings.CameraMirror,
+            settings.CameraX, settings.CameraY);
+        bubble.PlacementChanged += (x, y, size) =>
+        {
+            settings.CameraX = x;
+            settings.CameraY = y;
+            settings.CameraSize = size;
+            settings.Save();
+        };
+        bubble.Closed += (_, _) =>
+        {
+            if (_cameraBubble == bubble)
+                _cameraBubble = null;
+            hud.HideCamera();
+        };
+        _cameraBubble = bubble;
+        bubble.Show();
+        webcam.Start();
+        _ = ReportCameraProblem(webcam, bubble, hud);
+        return overlay;
+    }
+
+    async Task ReportCameraProblem(Webcam webcam, CameraBubble bubble, RecordingHud hud)
+    {
+        try
+        {
+            await webcam.Started;
+        }
+        catch (WebcamException ex)
+        {
+            bubble.ShowProblem(ex.Message);
+            hud.HideCamera();
+            Notify("Recording without the camera", ex.Message);
         }
     }
 

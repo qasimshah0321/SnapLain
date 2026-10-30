@@ -47,6 +47,7 @@
                 <StackPanel x:Name="SoundStatus" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,12,0" Background="Transparent">
                     <Path x:Name="MicIcon" Style="{StaticResource Icon}" Width="16" Height="16"/>
                     <Path x:Name="SoundIcon" Style="{StaticResource Icon}" Width="16" Height="16" Margin="10,0,0,0"/>
+                    <Path x:Name="CameraIcon" Style="{StaticResource Icon}" Width="16" Height="16" Margin="10,0,0,0"/>
                 </StackPanel>
                 <!-- Go: one unmistakable primary action, keys shown on the buttons. -->
                 <Button x:Name="RecordButton" Focusable="False" Style="{StaticResource RecordActionButton}" ToolTip="Start recording">

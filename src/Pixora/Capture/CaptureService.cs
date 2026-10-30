@@ -4,8 +4,8 @@ using Pixora.Capture.Scrolling;
 
 namespace Pixora.Capture;
 
-/// <summary>What to record: an area in screen pixels, and which sound to include.</summary>
-public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool SystemSound, bool Countdown);
+/// <summary>What to record: an area in screen pixels, which sound to include, and whether to show the camera.</summary>
+public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool SystemSound, bool Countdown, bool Camera);
 
 public static class CaptureService
 {
@@ -77,7 +77,7 @@ public static class CaptureService
             return null;
         var origin = shot.VirtualBounds;
         return new RecordingRequest(new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height),
-            overlay.RecordMicrophone, overlay.RecordSystemSound, overlay.RecordCountdown);
+            overlay.RecordMicrophone, overlay.RecordSystemSound, overlay.RecordCountdown, overlay.RecordCamera);
     }
 
     public static async Task<BitmapSource> CaptureFullscreenAsync(Window? hide)

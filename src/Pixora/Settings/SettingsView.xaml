@@ -54,7 +54,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Screen recording" FontSize="14" FontWeight="SemiBold"/>
-                            <TextBlock Text="Choose the sound to record with the video. The bars move when sound is picked up."
+                            <TextBlock Text="Choose what to record with the video. The bars move when sound is picked up."
                                        Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
@@ -84,6 +84,43 @@
                             </StackPanel>
                         </CheckBox>
                     </DockPanel>
+                    <CheckBox x:Name="CameraToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
+                              Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                        <StackPanel>
+                            <TextBlock Text="Camera" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="CameraDetail" Text="You in a bubble on the video. Drag it anywhere while recording; scroll on it to resize."
+                                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <!-- Camera options, shown while the camera is on; each button opens a menu of choices. -->
+                    <WrapPanel x:Name="CameraOptions" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Button x:Name="CameraDeviceButton" Style="{StaticResource GhostButton}" Click="CameraChoice_Click" Tag="device"
+                                Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Which camera">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconCamera}" Width="14" Height="14"/>
+                                <TextBlock x:Name="CameraDeviceText" Text="Camera" Margin="7,0,0,0" MaxWidth="170" TextTrimming="CharacterEllipsis"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CameraShapeButton" Style="{StaticResource GhostButton}" Click="CameraChoice_Click" Tag="shape"
+                                Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Bubble shape">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="CameraShapeText" Text="Rounded corners"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CameraSizeButton" Style="{StaticResource GhostButton}" Click="CameraChoice_Click" Tag="size"
+                                Padding="8,4" Margin="0,0,10,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Bubble size (also: scroll on the bubble)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="CameraSizeText" Text="Medium"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <CheckBox x:Name="CameraMirrorToggle" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center" Margin="0,0,0,4"
+                                  Checked="RecordOption_Changed" Unchecked="RecordOption_Changed" ToolTip="Flip left to right, as in a mirror">
+                            <TextBlock Text="Mirror" VerticalAlignment="Center"/>
+                        </CheckBox>
+                    </WrapPanel>
                     <CheckBox x:Name="CountdownToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
                               Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
                         <StackPanel>

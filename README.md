@@ -20,6 +20,11 @@ trim the start and end with the yellow grips, then **Export video** to save a ne
 
 ![Pixora video editor](screenshots/VideoEditor.png)
 
+**Camera in recordings**: turn on **Camera** in Settings › Screen recording and your webcam joins the video in a
+rounded (or round) bubble. Drag it where you want while recording; here a finished recording is open in the video editor.
+
+![Screen recording with the camera bubble](screenshots/CamRecoding.png)
+
 ## Features
 
 **Capture**
@@ -31,11 +36,20 @@ trim the start and end with the yellow grips, then **Export video** to save a ne
 
 **Screen recording**
 - **Record** (or **Ctrl+Alt+R** anywhere): drag an area, click a window or press **F** for the whole screen. A bar
-  below the area keeps it simple: the area's size, **Full screen**, small icons showing whether the microphone and
-  system sound are on, **Record** (Enter) and **Cancel** (Esc). Drag again to change the area.
+  below the area keeps it simple: the area's size, **Full screen**, small icons showing whether the microphone,
+  system sound and camera are on, **Record** (Enter) and **Cancel** (Esc). Drag again to change the area.
 - **Settings › Screen recording**: switch **Microphone** (your voice), **System sound** (what the PC plays) and the
   **3-second countdown** on or off. Each sound source has a **live level meter**, so you can check your voice is picked
   up; a missing or blocked device says so under its switch
+- **Camera** (Settings › Screen recording › Camera): your laptop camera in a **bubble on the video**, with
+  **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
+  - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
+    the area and **scroll** on it to resize; the video follows live, and Pixora remembers the spot for next time
+  - The camera is drawn into the video itself (sharp at any display scaling); the bubble window is left out of the
+    capture so it never appears twice
+  - When the recording stops, the bubble **stays on screen** until you click its **×**, which turns the camera off
+  - If the camera is blocked (Windows Settings › Privacy & security › Camera), in use by another app or missing,
+    the bubble and a notification say so and the recording carries on without it
 - Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";

@@ -44,6 +44,14 @@ internal static unsafe class MediaFoundation
     public const uint MF_SOURCE_READER_MEDIASOURCE = 0xFFFFFFFF;
     public const uint MF_SOURCE_READERF_ERROR = 0x1, MF_SOURCE_READERF_ENDOFSTREAM = 0x2;
     const int MF_E_ATTRIBUTENOTFOUND = unchecked((int)0xC00D36E6);
+    const int MF_E_NO_MORE_TYPES = unchecked((int)0xC00D36B9);
+
+    // Cameras (mfidl.h).
+    public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE = new("c60ac5fe-252a-478f-a0ef-bc8fa5f7cad3");
+    public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID = new("8ac3587a-4ae7-42d8-99e0-0a6013eef90f");
+    public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME = new("60d0e559-52f8-4fa2-bbce-acdb34a8ec01");
+    public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK = new("58f0aad8-22bf-4f8a-bb3d-d2c4978c6e2f");
+    static readonly Guid IID_IMFMediaSource = new("279a808d-aec7-40c8-9c6b-a6b492c78a66");
 
     [DllImport("mfplat.dll")] static extern int MFStartup(uint version, uint flags);
     [DllImport("mfplat.dll")] static extern int MFShutdown();
@@ -57,6 +65,11 @@ internal static unsafe class MediaFoundation
 
     [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)]
     static extern int MFCreateSourceReaderFromURL(string url, IntPtr attributes, out IntPtr sourceReader);
+
+    [DllImport("mf.dll")] static extern int MFEnumDeviceSources(IntPtr attributes, out IntPtr activates, out uint count);
+
+    [DllImport("mfreadwrite.dll")]
+    static extern int MFCreateSourceReaderFromMediaSource(IntPtr mediaSource, IntPtr attributes, out IntPtr sourceReader);
 
     public static void Startup() => Check(MFStartup(MF_VERSION, MFSTARTUP_FULL));
     public static void Shutdown() => MFShutdown();
@@ -75,6 +88,51 @@ internal static unsafe class MediaFoundation
     public static IntPtr CreateSourceReader(string path, IntPtr attributes)
     {
         Check(MFCreateSourceReaderFromURL(path, attributes, out var reader));
+        return reader;
+    }
+
+    /// <summary>The cameras' IMFActivate objects (each a reference to release); empty if there are none.</summary>
+    public static IntPtr[] EnumerateCameras()
+    {
+        IntPtr attributes = CreateAttributes(1);
+        try
+        {
+            SetGuid(attributes, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID);
+            Check(MFEnumDeviceSources(attributes, out var array, out uint count));
+            var activates = new IntPtr[count];
+            if (array != IntPtr.Zero)
+            {
+                Marshal.Copy(array, activates, 0, (int)count);
+                Marshal.FreeCoTaskMem(array);
+            }
+            return activates;
+        }
+        finally
+        {
+            Release(ref attributes);
+        }
+    }
+
+    /// <summary>IMFActivate::ActivateObject for the camera's IMFMediaSource (a reference to release).</summary>
+    public static IntPtr ActivateMediaSource(IntPtr activate)
+    {
+        IntPtr source;
+        Guid iid = IID_IMFMediaSource;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)Slot(activate, 33))(activate, &iid, &source));
+        return source;
+    }
+
+    /// <summary>IMFActivate::ShutdownObject: lets go of the device the activation opened.</summary>
+    public static void ShutdownActivate(IntPtr activate) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(activate, 34))(activate);
+
+    /// <summary>IMFMediaSource::Shutdown (after IUnknown, four IMFMediaEventGenerator and five IMFMediaSource methods).</summary>
+    public static void ShutdownMediaSource(IntPtr source) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(source, 12))(source);
+
+    public static IntPtr CreateSourceReader(IntPtr mediaSource, IntPtr attributes)
+    {
+        Check(MFCreateSourceReaderFromMediaSource(mediaSource, attributes, out var reader));
         return reader;
     }
 
@@ -116,6 +174,25 @@ internal static unsafe class MediaFoundation
         Guid value;
         int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, Guid*, int>)Slot(attributes, 10))(attributes, &key, &value);
         return hr == MF_E_ATTRIBUTENOTFOUND ? null : Checked(hr, value);
+    }
+
+    /// <summary>A string attribute (IMFAttributes::GetAllocatedString), or null if it isn't set.</summary>
+    public static string? GetString(IntPtr attributes, Guid key)
+    {
+        char* text;
+        uint length;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, char**, uint*, int>)Slot(attributes, 13))(attributes, &key, &text, &length);
+        if (hr == MF_E_ATTRIBUTENOTFOUND)
+            return null;
+        Check(hr);
+        try
+        {
+            return new string(text, 0, (int)length);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem((IntPtr)text);
+        }
     }
 
     /// <summary>Two 32-bit values packed the way MFSetAttributeSize / MFSetAttributeRatio do.</summary>
@@ -207,6 +284,14 @@ internal static unsafe class MediaFoundation
         IntPtr type;
         Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, int>)Slot(reader, 5))(reader, stream, 0, &type));
         return type;
+    }
+
+    /// <summary>One of the formats the stream offers, or zero past the last (a new reference to release).</summary>
+    public static IntPtr GetNativeMediaType(IntPtr reader, uint stream, uint index)
+    {
+        IntPtr type;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, int>)Slot(reader, 5))(reader, stream, index, &type);
+        return hr == MF_E_NO_MORE_TYPES ? IntPtr.Zero : Checked(hr, type);
     }
 
     /// <summary>The type the stream is decoded to (a new reference to release).</summary>
