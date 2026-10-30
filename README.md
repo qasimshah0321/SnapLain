@@ -71,6 +71,21 @@ dotnet run --project tools/BrandAssets -- snapit.jpg src/Pixora/Assets
 On launch a 3-second splash shows the emblem, the Pixora wordmark and version while the main window loads.
 The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with orange `#FCAA20` as the spark colour.
 
+## Install
+
+Download `Pixora-Setup-<version>.exe` and run it. It installs for the current user without an admin prompt
+(choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
+shortcut, and can optionally add a desktop shortcut and start Pixora when you sign in. The .NET runtime is
+bundled, so nothing else needs installing. Uninstall from Settings › Apps; your captures and settings are kept.
+
+To build the installer (needs the .NET 8 SDK and Inno Setup 6, `winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+The result is `installer\Output\Pixora-Setup-<version>.exe`; the version comes from `src/Pixora/Pixora.csproj`.
+
 ## Build & run
 
 ```powershell
@@ -107,6 +122,7 @@ src/Pixora/
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
   Native/    P/Invoke declarations
+installer/   Pixora.iss (Inno Setup script), build.ps1 (publish + compile the setup exe)
 docs/        Snagit study notes, .snag format notes, snag_dump.py
 ```
 
