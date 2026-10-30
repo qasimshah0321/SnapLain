@@ -6,3 +6,5 @@ installer/publish/
 installer/Output/
 installer/msix/layout/
 installer/.tools/
+mac/packaging/Output/
+mac/packaging/.build/
