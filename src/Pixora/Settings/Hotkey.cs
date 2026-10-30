@@ -4,10 +4,18 @@ using static Pixora.Native.NativeMethods;
 
 namespace Pixora.Settings;
 
+/// <summary>What a global shortcut does.</summary>
+public enum HotkeyKind { Capture, Record }
+
 /// <summary>A global keyboard shortcut: modifier keys plus one key.</summary>
 public readonly record struct Hotkey(ModifierKeys Modifiers, Key Key)
 {
     public static readonly Hotkey Default = new(ModifierKeys.Control | ModifierKeys.Shift, Key.X);
+
+    /// <summary>Start/stop screen recording. Not Ctrl+Shift+R, which browsers use to reload a page.</summary>
+    public static readonly Hotkey DefaultRecord = new(ModifierKeys.Control | ModifierKeys.Alt, Key.R);
+
+    public static Hotkey DefaultFor(HotkeyKind kind) => kind == HotkeyKind.Capture ? Default : DefaultRecord;
 
     /// <summary>
     /// A usable shortcut has a non-modifier key and at least one modifier, except for keys that are

@@ -32,6 +32,7 @@ public sealed record CaptureItem(string Path, string Name, string Detail, ImageS
 public partial class MainWindow : Window
 {
     const int CaptureHotkeyId = 0x5058; // "PX"
+    const int RecordHotkeyId = 0x5059;
     const int DelaySeconds = 3;
     const int MaxHistory = 200;
     const int ThumbWidth = 208, ThumbHeight = 128; // 2× the list's 104×64 tile, for high-DPI screens
@@ -40,7 +41,9 @@ public partial class MainWindow : Window
     readonly Dictionary<(string, DateTime), (ImageSource? Thumb, int Width, int Height, TimeSpan? Length)> _thumbs = new();
     IntPtr _hwnd;
     TrayIcon? _tray;
+    readonly Dictionary<HotkeyKind, Hotkey> _activeHotkeys = new();
     ScreenRecorder? _recorder;
+    RecordingHud? _recordingHud;
     bool _busy;
     bool _exiting;
     int _refreshVersion;
@@ -56,7 +59,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The capture shortcut currently registered with Windows; null if none could be.</summary>
-    public Hotkey? ActiveHotkey { get; private set; }
+    public Hotkey? ActiveHotkey => ActiveHotkeyFor(HotkeyKind.Capture);
+
+    /// <summary>The shortcut of that kind currently registered with Windows; null if none could be.</summary>
+    public Hotkey? ActiveHotkeyFor(HotkeyKind kind) => _activeHotkeys.TryGetValue(kind, out var hotkey) ? hotkey : null;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -65,11 +71,14 @@ public partial class MainWindow : Window
         HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
         _tray = new TrayIcon(this);
 
-        var configured = AppSettings.Current.CaptureHotkey;
-        if (!configured.IsValid)
-            AppSettings.Current.CaptureHotkey = configured = Hotkey.Default;
-        if (Register(configured))
-            ActiveHotkey = configured;
+        foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
+        {
+            var configured = AppSettings.Current.GetHotkey(kind);
+            if (!configured.IsValid)
+                AppSettings.Current.SetHotkey(kind, configured = Hotkey.DefaultFor(kind));
+            if (Register(kind, configured))
+                _activeHotkeys[kind] = configured;
+        }
         ShowHotkey();
     }
 
@@ -95,18 +104,22 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         UnregisterHotKey(_hwnd, CaptureHotkeyId);
+        UnregisterHotKey(_hwnd, RecordHotkeyId);
         _tray?.Dispose();
         base.OnClosed(e);
     }
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_HOTKEY && wParam.ToInt32() == CaptureHotkeyId)
+        if (msg == WM_HOTKEY && wParam.ToInt32() is CaptureHotkeyId or RecordHotkeyId)
         {
+            var kind = wParam.ToInt32() == CaptureHotkeyId ? HotkeyKind.Capture : HotkeyKind.Record;
             if (SettingsPage.IsRecording && IsActive)
-                SettingsPage.OnActiveHotkeyPressed();
+                SettingsPage.OnActiveHotkeyPressed(kind);
+            else if (kind == HotkeyKind.Record)
+                RecordScreen();
             else if (_recorder is not null)
-                _recorder.Stop(); // while recording, the capture shortcut ends the recording
+                _recorder.Stop(); // while recording, the capture shortcut ends the recording too
             else
                 CaptureRegion();
             handled = true;
@@ -114,38 +127,46 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    // ---- capture shortcut ----------------------------------------------------------------------
+    // ---- shortcuts -----------------------------------------------------------------------------
 
-    bool Register(Hotkey hotkey) =>
-        RegisterHotKey(_hwnd, CaptureHotkeyId, hotkey.NativeModifiers | MOD_NOREPEAT, hotkey.VirtualKey);
+    static int IdOf(HotkeyKind kind) => kind == HotkeyKind.Capture ? CaptureHotkeyId : RecordHotkeyId;
+
+    bool Register(HotkeyKind kind, Hotkey hotkey) =>
+        RegisterHotKey(_hwnd, IdOf(kind), hotkey.NativeModifiers | MOD_NOREPEAT, hotkey.VirtualKey);
 
     /// <summary>
-    /// Makes <paramref name="hotkey"/> the global capture shortcut. If another app already owns it,
+    /// Makes <paramref name="hotkey"/> the global shortcut of that kind. If another app already owns it,
     /// returns false and the current shortcut stays active.
     /// </summary>
-    public bool ChangeHotkey(Hotkey hotkey)
+    public bool ChangeHotkey(HotkeyKind kind, Hotkey hotkey)
     {
-        if (ActiveHotkey == hotkey)
+        var current = ActiveHotkeyFor(kind);
+        if (current == hotkey)
             return true;
-        if (ActiveHotkey is not null)
-            UnregisterHotKey(_hwnd, CaptureHotkeyId);
-        bool changed = Register(hotkey);
+        if (current is not null)
+            UnregisterHotKey(_hwnd, IdOf(kind));
+        bool changed = Register(kind, hotkey);
         if (changed)
-            ActiveHotkey = hotkey;
-        else if (ActiveHotkey is Hotkey previous && !Register(previous))
-            ActiveHotkey = null;
+            _activeHotkeys[kind] = hotkey;
+        else if (current is Hotkey previous && !Register(kind, previous))
+            _activeHotkeys.Remove(kind);
         ShowHotkey();
         return changed;
     }
 
     void ShowHotkey()
     {
-        string? shortcut = ActiveHotkey?.ToString();
-        HotkeyText.Text = shortcut is not null
-            ? $"Press {shortcut} anywhere to capture"
-            : $"{AppSettings.Current.CaptureHotkey} is in use by another app — choose another in Settings";
-        CaptureCard.ToolTip = shortcut is not null ? $"Drag a region or click a window ({shortcut})" : "Drag a region or click a window";
-        _tray?.SetHotkey(shortcut);
+        string? capture = ActiveHotkey?.ToString();
+        string? record = ActiveHotkeyFor(HotkeyKind.Record)?.ToString();
+        HotkeyText.Text = capture is null
+            ? $"{AppSettings.Current.CaptureHotkey} is in use by another app — choose another in Settings"
+            : record is null ? $"Press {capture} anywhere to capture"
+            : $"Press {capture} anywhere to capture  ·  {record} to record";
+        CaptureCard.ToolTip = capture is not null ? $"Drag a region or click a window ({capture})" : "Drag a region or click a window";
+        RecordCard.ToolTip = record is not null
+            ? $"Record a region or window as an MP4 video, with your voice ({record} starts and stops)"
+            : "Record a region or window as an MP4 video, with your voice";
+        _tray?.SetHotkey(capture, record);
     }
 
     // ---- window and tray -----------------------------------------------------------------------
@@ -274,11 +295,13 @@ public partial class MainWindow : Window
 
     public bool IsRecording => _recorder is not null;
 
-    /// <summary>Starts a recording, or stops the one running.</summary>
+    /// <summary>Starts a recording, or stops the one running (or counting down).</summary>
     public void RecordScreen()
     {
         if (_recorder is not null)
             _recorder.Stop();
+        else if (_recordingHud is not null)
+            _recordingHud.RequestStop();
         else
             _ = RunRecording();
     }
@@ -312,8 +335,10 @@ public partial class MainWindow : Window
             frame = new RecordingFrame(area);
             frame.Show();
             hud = new RecordingHud(area, request.Microphone, request.SystemSound);
+            hud.SetShortcut(ActiveHotkeyFor(HotkeyKind.Record)?.ToString());
+            _recordingHud = hud;
             hud.Show();
-            if (!await hud.CountdownAsync(3))
+            if (!await hud.CountdownAsync(request.Countdown ? 3 : 0))
                 return;
 
             string path = CaptureLibrary.NewPath(DateTime.Now, ".mp4");
@@ -357,6 +382,7 @@ public partial class MainWindow : Window
         finally
         {
             _recorder = null;
+            _recordingHud = null;
             _tray?.SetRecording(false);
             hud?.Close();
             frame?.Close();

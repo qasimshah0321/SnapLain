@@ -98,7 +98,7 @@
                         <TextBlock Text="Delayed capture" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource CaptureCard}" Click="Record_Click" ToolTip="Record a region or window as an MP4 video">
+                <Button x:Name="RecordCard" Style="{StaticResource CaptureCard}" Click="Record_Click" ToolTip="Record a region or window as an MP4 video">
                     <StackPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RecordGradient}">
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconRecord}" Stroke="White"/>

@@ -63,11 +63,12 @@ sealed class TrayIcon : IDisposable
         _icon.BalloonTipClicked += (_, _) => _main.ShowFromTray();
     }
 
-    /// <summary>Shows the shortcut in the hover text and on the menu's Capture item.</summary>
-    public void SetHotkey(string? shortcut)
+    /// <summary>Shows the shortcuts in the hover text and on the menu's Capture and Record items.</summary>
+    public void SetHotkey(string? capture, string? record)
     {
-        _icon.Text = _hoverText = shortcut is null ? "Pixora" : $"Pixora — {shortcut} to capture";
-        _captureItem.InputGestureText = shortcut ?? "";
+        _icon.Text = _hoverText = capture is null ? "Pixora" : $"Pixora — {capture} to capture";
+        _captureItem.InputGestureText = capture ?? "";
+        _recordItem.InputGestureText = record ?? "";
     }
 
     /// <summary>While recording, the Record item becomes Stop recording.</summary>

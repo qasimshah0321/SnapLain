@@ -5,7 +5,7 @@ using Pixora.Capture.Scrolling;
 namespace Pixora.Capture;
 
 /// <summary>What to record: an area in screen pixels, and which sound to include.</summary>
-public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool SystemSound);
+public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool SystemSound, bool Countdown);
 
 public static class CaptureService
 {
@@ -72,12 +72,12 @@ public static class CaptureService
         await Task.Delay(HideSettleMs);
         var shot = ScreenCapture.CaptureVirtualScreen();
         var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
-            "Drag the area to record, or click a window  ·  Esc to cancel", confirm: true);
+            "Drag the area to record, click a window, or press F for the full screen  ·  Esc to cancel", confirm: true);
         if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
             return null;
         var origin = shot.VirtualBounds;
         return new RecordingRequest(new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height),
-            overlay.RecordMicrophone, overlay.RecordSystemSound);
+            overlay.RecordMicrophone, overlay.RecordSystemSound, overlay.RecordCountdown);
     }
 
     public static async Task<BitmapSource> CaptureFullscreenAsync(Window? hide)

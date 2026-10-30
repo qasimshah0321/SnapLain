@@ -15,30 +15,88 @@
                 Visibility="Collapsed" IsHitTestVisible="False">
             <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
         </Border>
-        <!-- Recording only: confirm the area and pick the sound before recording starts. -->
+        <!--
+            Recording only: confirm the area and choose the sound before recording starts. Left to right it reads as
+            the decision order: what (area), what you'll hear (sound, with live levels), how it starts, then go.
+        -->
         <Border x:Name="RecordBar" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" Cursor="Arrow"
-                Background="#F21B1D2A" BorderBrush="#FF343850" BorderThickness="1" CornerRadius="10" Padding="6"
-                TextElement.FontFamily="{StaticResource UiFont}" TextElement.FontSize="13">
+                Background="#F71B1D2A" BorderBrush="#FF3A3F58" BorderThickness="1" CornerRadius="14" Padding="8"
+                TextElement.FontFamily="{StaticResource UiFont}" TextElement.FontSize="13" TextElement.Foreground="{StaticResource TextBrush}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.45" Color="Black"/>
+            </Border.Effect>
             <StackPanel Orientation="Horizontal">
-                <ToggleButton x:Name="MicToggle" Focusable="False" Style="{StaticResource OptionToggle}" ToolTip="Record your voice from the microphone">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconMic}" Width="15" Height="15"/>
-                        <TextBlock Text="Microphone" Margin="7,0,0,0"/>
+                <!-- What: the area, and a one-click switch to the whole screen. -->
+                <Border Background="{StaticResource Surface2Brush}" CornerRadius="8" Padding="10,0" Margin="0,0,6,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCapture}" Stroke="{StaticResource MutedBrush}" Width="15" Height="15"/>
+                        <TextBlock x:Name="AreaText" Text="0 × 0" Margin="7,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
-                </ToggleButton>
-                <ToggleButton x:Name="SoundToggle" Focusable="False" Style="{StaticResource OptionToggle}" ToolTip="Record what the computer plays (videos, calls, music)">
+                </Border>
+                <Button x:Name="FullScreenButton" Focusable="False" Style="{StaticResource GhostButton}" Padding="9,6"
+                        ToolTip="Record the whole screen the area is on (F)">
                     <StackPanel Orientation="Horizontal">
-                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconSpeaker}" Width="15" Height="15"/>
-                        <TextBlock Text="System sound" Margin="7,0,0,0"/>
-                    </StackPanel>
-                </ToggleButton>
-                <Button x:Name="RecordButton" Focusable="False" Style="{StaticResource AccentButton}" Margin="4,0,0,0" ToolTip="Start recording (Enter)">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="9" Height="9" Fill="#FFEF4444" Stroke="White" StrokeThickness="1.2" VerticalAlignment="Center"/>
-                        <TextBlock Text="Record" Margin="8,0,0,0" FontWeight="SemiBold"/>
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconFullscreen}" Width="15" Height="15"/>
+                        <TextBlock Text="Full screen" Margin="7,0,0,0"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="CancelButton" Focusable="False" Style="{StaticResource GhostButton}" Content="Cancel" Margin="4,0,0,0" ToolTip="Esc"/>
+
+                <Border Width="1" Margin="8,6" Background="{StaticResource BorderBrush}"/>
+
+                <!-- What you'll hear: each source shows its live level, so you can see your voice is picked up. -->
+                <ToggleButton x:Name="MicToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="MicIcon" Style="{StaticResource Icon}" Data="{StaticResource IconMic}" Width="16" Height="16"/>
+                        <StackPanel Margin="8,0,0,0" Width="96" VerticalAlignment="Center">
+                            <TextBlock x:Name="MicLabel" Text="Microphone"/>
+                            <Grid x:Name="MicMeterTrack" Height="3" Margin="0,4,0,1">
+                                <Border Background="#26FFFFFF" CornerRadius="1.5"/>
+                                <Border x:Name="MicMeter" Background="#FF34D399" CornerRadius="1.5" HorizontalAlignment="Left" Width="0"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="SoundToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="SoundIcon" Style="{StaticResource Icon}" Data="{StaticResource IconSpeaker}" Width="16" Height="16"/>
+                        <StackPanel Margin="8,0,0,0" Width="96" VerticalAlignment="Center">
+                            <TextBlock x:Name="SoundLabel" Text="System sound"/>
+                            <Grid x:Name="SoundMeterTrack" Height="3" Margin="0,4,0,1">
+                                <Border Background="#26FFFFFF" CornerRadius="1.5"/>
+                                <Border x:Name="SoundMeter" Background="#FF34D399" CornerRadius="1.5" HorizontalAlignment="Left" Width="0"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="CountdownToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5"
+                              ToolTip="Count down 3 seconds before recording starts (C)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconTimer}" Width="16" Height="16"/>
+                        <TextBlock x:Name="CountdownLabel" Text="3 s" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ToggleButton>
+
+                <Border Width="1" Margin="2,6,8,6" Background="{StaticResource BorderBrush}"/>
+
+                <!-- Go: one unmistakable primary action, keys shown on the buttons. -->
+                <Button x:Name="RecordButton" Focusable="False" Style="{StaticResource RecordActionButton}" ToolTip="Start recording">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="10" Height="10" Fill="White" VerticalAlignment="Center"/>
+                        <TextBlock Text="Record" Margin="8,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border Style="{StaticResource KeyCap}" BorderBrush="#80FFFFFF">
+                            <TextBlock Text="Enter" Foreground="White"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CancelButton" Focusable="False" Style="{StaticResource GhostButton}" Margin="4,0,0,0" ToolTip="Cancel">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Cancel" VerticalAlignment="Center"/>
+                        <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                            <TextBlock Text="Esc" Foreground="{StaticResource FaintBrush}"/>
+                        </Border>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Border>
         <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"

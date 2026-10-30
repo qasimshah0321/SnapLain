@@ -12,6 +12,22 @@ public sealed class AppSettings
 
     public Hotkey CaptureHotkey { get; set; } = Hotkey.Default;
 
+    /// <summary>Starts a screen recording, or stops the one running.</summary>
+    public Hotkey RecordHotkey { get; set; } = Hotkey.DefaultRecord;
+
+    /// <summary>Count down 3 seconds before recording starts; chosen on the recording bar.</summary>
+    public bool RecordCountdown { get; set; } = true;
+
+    public Hotkey GetHotkey(HotkeyKind kind) => kind == HotkeyKind.Capture ? CaptureHotkey : RecordHotkey;
+
+    public void SetHotkey(HotkeyKind kind, Hotkey hotkey)
+    {
+        if (kind == HotkeyKind.Capture)
+            CaptureHotkey = hotkey;
+        else
+            RecordHotkey = hotkey;
+    }
+
     /// <summary>Screen recordings include the microphone (your voice); chosen on the recording bar.</summary>
     public bool RecordMicrophone { get; set; } = true;
 

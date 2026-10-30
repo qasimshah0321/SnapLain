@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-            <!-- Capture shortcut -->
+            <!-- Shortcuts -->
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>
                     <DockPanel>
@@ -12,15 +12,26 @@
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconKeyboard}" Stroke="White" Width="17" Height="17"/>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Capture shortcut" FontSize="14" FontWeight="SemiBold"/>
-                            <TextBlock Text="Press it anywhere in Windows to start a capture, even while Pixora is in the tray."
+                            <TextBlock Text="Keyboard shortcuts" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Press them anywhere in Windows, even while Pixora is in the tray. The record shortcut also stops the recording."
                                        Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Margin="0,14,0,0">
+                        <TextBlock DockPanel.Dock="Left" Text="Capture" Width="110" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
                         <Button DockPanel.Dock="Right" Content="Reset to default" Margin="8,0,0,0" Click="ResetShortcut_Click"
-                                ToolTip="Use Ctrl+Shift+X"/>
-                        <TextBox x:Name="ShortcutBox" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
+                                Tag="Capture" ToolTip="Use Ctrl+Shift+X"/>
+                        <TextBox x:Name="ShortcutBox" Tag="Capture" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
+                                 FontSize="14" FontWeight="SemiBold" Padding="12,7" IsUndoEnabled="False" ContextMenu="{x:Null}"
+                                 ToolTip="Click, then press the keys you want"
+                                 PreviewKeyDown="ShortcutBox_PreviewKeyDown" PreviewKeyUp="ShortcutBox_PreviewKeyUp"
+                                 GotKeyboardFocus="ShortcutBox_GotKeyboardFocus" LostKeyboardFocus="ShortcutBox_LostKeyboardFocus"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock DockPanel.Dock="Left" Text="Record screen" Width="110" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                        <Button DockPanel.Dock="Right" Content="Reset to default" Margin="8,0,0,0" Click="ResetShortcut_Click"
+                                Tag="Record" ToolTip="Use Ctrl+Alt+R"/>
+                        <TextBox x:Name="RecordShortcutBox" Tag="Record" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
                                  FontSize="14" FontWeight="SemiBold" Padding="12,7" IsUndoEnabled="False" ContextMenu="{x:Null}"
                                  ToolTip="Click, then press the keys you want"
                                  PreviewKeyDown="ShortcutBox_PreviewKeyDown" PreviewKeyUp="ShortcutBox_PreviewKeyUp"
