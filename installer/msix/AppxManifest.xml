@@ -44,5 +44,7 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
+    <!-- Screen recordings can include the microphone. -->
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

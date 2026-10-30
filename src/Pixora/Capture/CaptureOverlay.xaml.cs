@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Pixora.Settings;
 using static Pixora.Native.NativeMethods;
 
 namespace Pixora.Capture;
@@ -20,17 +21,30 @@ public partial class CaptureOverlay : Window
     bool _dragging;
     Int32Rect? _hoverWindow;
     Int32Rect _selection;
+    readonly bool _confirm;
+    bool _pending; // confirm mode: an area is chosen and waits for Record
 
     public Int32Rect? Result { get; private set; }
 
-    public CaptureOverlay(ScreenShot shot, List<WindowInfo> windows, string? hint = null)
+    /// <summary>
+    /// In <paramref name="confirm"/> mode (recording) a finished selection isn't taken at once: it stays on screen
+    /// with a bar to choose the sound and start, so the area can be checked, or dragged again, first.
+    /// </summary>
+    public CaptureOverlay(ScreenShot shot, List<WindowInfo> windows, string? hint = null, bool confirm = false)
     {
         InitializeComponent();
         _shot = shot;
         _windows = windows;
+        _confirm = confirm;
         Shot.Source = shot.Image;
         if (hint is not null)
             HintText.Text = hint;
+
+        MicToggle.IsChecked = AppSettings.Current.RecordMicrophone;
+        SoundToggle.IsChecked = AppSettings.Current.RecordSystemSound;
+        RecordButton.Click += (_, _) => Accept();
+        CancelButton.Click += (_, _) => DialogResult = false;
+        RecordBar.MouseLeftButtonDown += (_, e) => e.Handled = true; // clicks on the bar don't start a new selection
 
         SourceInitialized += (_, _) =>
         {
@@ -47,6 +61,8 @@ public partial class CaptureOverlay : Window
         {
             if (e.Key == Key.Escape)
                 DialogResult = false;
+            else if (e.Key == Key.Enter && _pending)
+                Accept();
         };
         MouseLeftButtonDown += OnMouseDown;
         MouseMove += OnMouseMove;
@@ -56,18 +72,33 @@ public partial class CaptureOverlay : Window
 
     double Scale => ActualWidth > 0 ? _shot.Image.PixelWidth / ActualWidth : 1;
 
+    /// <summary>Recording microphone choice (confirm mode).</summary>
+    public bool RecordMicrophone => MicToggle.IsChecked == true;
+
+    /// <summary>Recording system-sound choice (confirm mode).</summary>
+    public bool RecordSystemSound => SoundToggle.IsChecked == true;
+
     void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
         _dragStart = e.GetPosition(this);
         _dragging = false;
+        if (_pending)
+        {
+            // Starting over: the bar goes until the new selection is done.
+            _pending = false;
+            RecordBar.Visibility = Visibility.Collapsed;
+        }
         CaptureMouse();
     }
 
     void OnMouseMove(object sender, MouseEventArgs e)
     {
         var p = e.GetPosition(this);
-        if (_dragStart is Point start && e.LeftButton == MouseButtonState.Pressed)
+        if (_dragStart is Point start)
         {
+            // A press is in progress: only the drag changes the selection, never the window under the pointer.
+            if (e.LeftButton != MouseButtonState.Pressed)
+                return;
             if ((p - start).Length > DragThreshold)
                 _dragging = true;
             if (_dragging)
@@ -81,16 +112,60 @@ public partial class CaptureOverlay : Window
 
     void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
-        ReleaseMouseCapture();
+        if (_dragStart is null)
+            return; // the press was on the bar, not the screen
+        // Read the selection before releasing capture: the release raises a mouse move, which would otherwise
+        // replace the dragged area with the window under the pointer.
         Result = _dragging ? _selection : _hoverWindow;
         _dragStart = null;
         _dragging = false;
-        if (Result is { Width: > 0, Height: > 0 })
+        ReleaseMouseCapture();
+        if (Result is not Int32Rect { Width: > 0, Height: > 0 } result)
+            return;
+        if (!_confirm)
+        {
             DialogResult = true;
+            return;
+        }
+        ShowSelection(result);
+        _pending = true;
+        HintText.Text = "Drag again to change the area  ·  Enter to record  ·  Esc to cancel";
+        PlaceRecordBar();
+    }
+
+    void Accept()
+    {
+        if (!_pending)
+            return;
+        AppSettings.Current.RecordMicrophone = RecordMicrophone;
+        AppSettings.Current.RecordSystemSound = RecordSystemSound;
+        AppSettings.Current.Save();
+        DialogResult = true;
+    }
+
+    /// <summary>Under the selection if there is room, else above it, else inside its bottom edge.</summary>
+    void PlaceRecordBar()
+    {
+        RecordBar.Visibility = Visibility.Visible;
+        RecordBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var bar = RecordBar.DesiredSize;
+        double s = Scale;
+        var dip = new Rect(_selection.X / s, _selection.Y / s, _selection.Width / s, _selection.Height / s);
+        const double gap = 10;
+        double x = Math.Clamp(dip.X + (dip.Width - bar.Width) / 2, 0, Math.Max(0, ActualWidth - bar.Width));
+        double y = dip.Bottom + gap;
+        if (y + bar.Height > ActualHeight)
+            y = dip.Y - bar.Height - gap;
+        if (y < 0)
+            y = dip.Bottom - bar.Height - gap;
+        RecordBar.Margin = new Thickness(x, y, 0, 0);
     }
 
     void UpdateHover(Point p)
     {
+        if (_pending)
+            return; // the chosen area stays put until the user drags again
+
         int x = (int)(p.X * Scale), y = (int)(p.Y * Scale);
         var origin = _shot.VirtualBounds;
         _hoverWindow = null;

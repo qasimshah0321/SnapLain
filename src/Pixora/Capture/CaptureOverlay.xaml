@@ -15,6 +15,32 @@
                 Visibility="Collapsed" IsHitTestVisible="False">
             <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
         </Border>
+        <!-- Recording only: confirm the area and pick the sound before recording starts. -->
+        <Border x:Name="RecordBar" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" Cursor="Arrow"
+                Background="#F21B1D2A" BorderBrush="#FF343850" BorderThickness="1" CornerRadius="10" Padding="6"
+                TextElement.FontFamily="{StaticResource UiFont}" TextElement.FontSize="13">
+            <StackPanel Orientation="Horizontal">
+                <ToggleButton x:Name="MicToggle" Focusable="False" Style="{StaticResource OptionToggle}" ToolTip="Record your voice from the microphone">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconMic}" Width="15" Height="15"/>
+                        <TextBlock Text="Microphone" Margin="7,0,0,0"/>
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="SoundToggle" Focusable="False" Style="{StaticResource OptionToggle}" ToolTip="Record what the computer plays (videos, calls, music)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconSpeaker}" Width="15" Height="15"/>
+                        <TextBlock Text="System sound" Margin="7,0,0,0"/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button x:Name="RecordButton" Focusable="False" Style="{StaticResource AccentButton}" Margin="4,0,0,0" ToolTip="Start recording (Enter)">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="9" Height="9" Fill="#FFEF4444" Stroke="White" StrokeThickness="1.2" VerticalAlignment="Center"/>
+                        <TextBlock Text="Record" Margin="8,0,0,0" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CancelButton" Focusable="False" Style="{StaticResource GhostButton}" Content="Cancel" Margin="4,0,0,0" ToolTip="Esc"/>
+            </StackPanel>
+        </Border>
         <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
                 Background="#EE1B1D2A" BorderBrush="#FF343850" BorderThickness="1" CornerRadius="10" Padding="16,8" IsHitTestVisible="False">
             <TextBlock x:Name="HintText" Foreground="White"

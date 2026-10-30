@@ -5,7 +5,7 @@ using Pixora.Settings;
 
 namespace Pixora.IO;
 
-/// <summary>A capture image in the screenshot folder.</summary>
+/// <summary>A capture image or screen recording in the screenshot folder.</summary>
 public sealed record CaptureEntry(string Path, DateTime TakenAt)
 {
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
@@ -13,13 +13,14 @@ public sealed record CaptureEntry(string Path, DateTime TakenAt)
 
 /// <summary>
 /// The screenshot folder (Pictures\Pixora Screenshots unless changed in Settings) where captures are kept automatically,
-/// one PNG per capture named by its capture time: <c>Pixora_yyyy-MM-dd_HH-mm-ss.png</c>.
+/// one PNG per capture (MP4 per recording) named by its capture time: <c>Pixora_yyyy-MM-dd_HH-mm-ss.png</c>.
 /// </summary>
 public static class CaptureLibrary
 {
     const string Prefix = "Pixora_";
     const string LegacyPrefix = "SnapIT_"; // captures saved before the app was renamed
     const string TimeFormat = "yyyy-MM-dd_HH-mm-ss";
+    static readonly string[] Extensions = { ".png", ".mp4" };
 
     static readonly string Pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
 
@@ -70,14 +71,40 @@ public static class CaptureLibrary
     public static event Action? Changed;
 
     /// <summary>A free file name for a capture taken at <paramref name="takenAt"/>.</summary>
-    public static string NewPath(DateTime takenAt)
+    public static string NewPath(DateTime takenAt, string extension = ".png")
     {
         string stem = Prefix + takenAt.ToString(TimeFormat, CultureInfo.InvariantCulture);
-        string path = Path.Combine(Folder, stem + ".png");
+        string path = Path.Combine(Folder, stem + extension);
         for (int n = 2; File.Exists(path); n++)
-            path = Path.Combine(Folder, $"{stem}_{n}.png");
+            path = Path.Combine(Folder, $"{stem}_{n}{extension}");
         return path;
     }
+
+    /// <summary>
+    /// Deletes recordings left half-written (".Pixora_….mp4.recording") when Pixora was closed or crashed mid-recording;
+    /// without their index they can't be played. Call only while nothing is recording.
+    /// </summary>
+    public static void DeleteUnfinishedRecordings()
+    {
+        if (!Directory.Exists(Folder))
+            return;
+        foreach (var file in new DirectoryInfo(Folder).EnumerateFiles(".*.recording"))
+        {
+            try
+            {
+                file.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // In use or protected: leave it.
+            }
+        }
+    }
+
+    public static bool IsVideo(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>For files added other than through <see cref="Save"/> (recordings), so views listing the folder refresh.</summary>
+    public static void NotifyChanged() => Changed?.Invoke();
 
     public static void Save(string path, BitmapSource image)
     {
@@ -86,13 +113,13 @@ public static class CaptureLibrary
         Changed?.Invoke();
     }
 
-    /// <summary>Captures in the screenshot folder (or <paramref name="folder"/>), newest first.</summary>
+    /// <summary>Captures and recordings in the screenshot folder (or <paramref name="folder"/>), newest first.</summary>
     public static List<CaptureEntry> List(int max, string? folder = null)
     {
         folder ??= Folder;
         if (!Directory.Exists(folder))
             return new List<CaptureEntry>();
-        return new DirectoryInfo(folder).EnumerateFiles("*.png")
+        return CaptureFiles(new DirectoryInfo(folder))
             .Select(f => new CaptureEntry(f.FullName, ParseTime(f) ?? f.LastWriteTime))
             .OrderByDescending(e => e.TakenAt)
             .Take(max)
@@ -106,7 +133,7 @@ public static class CaptureLibrary
     public static (int Moved, int Failed) MoveCaptures(string from, string to)
     {
         int moved = 0, failed = 0;
-        foreach (var file in new DirectoryInfo(from).EnumerateFiles("*.png").Where(f => ParseTime(f) is not null).ToList())
+        foreach (var file in CaptureFiles(new DirectoryInfo(from)).Where(f => ParseTime(f) is not null).ToList())
         {
             try
             {
@@ -121,6 +148,9 @@ public static class CaptureLibrary
         Changed?.Invoke();
         return (moved, failed);
     }
+
+    static IEnumerable<FileInfo> CaptureFiles(DirectoryInfo folder) =>
+        folder.EnumerateFiles().Where(f => Extensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase));
 
     static DateTime? ParseTime(FileInfo file)
     {
