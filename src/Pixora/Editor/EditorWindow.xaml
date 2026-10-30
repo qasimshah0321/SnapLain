@@ -15,9 +15,11 @@
                 <Image Source="/Pixora;component/Assets/mark.png" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"
                        ToolTip="Pixora"/>
 
-                <!-- Style: colours, then stroke width, or the font controls when working on text -->
+                <!-- Style: colours, then stroke width; the font controls when working on text; shape, outline,
+                     fill and opacity (then thickness) for the Rect tool or a selected rectangle -->
                 <StackPanel x:Name="StylePanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ColourLabel" Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,0,8,0"/>
+                    <StackPanel x:Name="ColourGroup" Orientation="Horizontal">
+                    <TextBlock x:Name="ColourLabel" Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <Border x:Name="CurrentSwatch" Width="26" Height="26" CornerRadius="13" Margin="0,0,10,0"
                             BorderBrush="White" BorderThickness="2" ToolTip="Current colour"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FFE53935" Background="#FFE53935" Click="Color_Click" ToolTip="Red"/>
@@ -28,10 +30,70 @@
                     <Button Style="{StaticResource Swatch}" Tag="#FF8E24AA" Background="#FF8E24AA" Click="Color_Click" ToolTip="Purple"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FF212121" Background="#FF212121" Click="Color_Click" ToolTip="Black"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Background="#FFFFFFFF" Click="Color_Click" ToolTip="White"/>
+                    </StackPanel>
+
+                    <!-- Rectangle: each button opens a menu or palette below it -->
+                    <StackPanel x:Name="ShapeStylePanel" Orientation="Horizontal" Visibility="Collapsed">
+                        <Button x:Name="ShapeButton" Style="{StaticResource GhostButton}" Click="ShapeButton_Click" Padding="7,5"
+                                ToolTip="Shape type">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="ShapeIcon" Style="{StaticResource Icon}" Data="{StaticResource ToolRect}" Width="18" Height="18"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="ShapeMenu" Placement="Bottom"/>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button x:Name="OutlineButton" Style="{StaticResource GhostButton}" Click="OutlineButton_Click" Padding="7,5"
+                                Margin="4,0,0,0" ToolTip="Outline colour">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="OUTLINE" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <Grid Width="22" Height="22">
+                                    <Border x:Name="OutlineSwatch" CornerRadius="4" BorderThickness="4" BorderBrush="#FFE53935"/>
+                                    <Path x:Name="NoOutlineMark" Data="M3,19 L19,3" Stroke="#FFE53935" StrokeThickness="2" Visibility="Collapsed"/>
+                                </Grid>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="FillButton" Style="{StaticResource GhostButton}" Click="FillButton_Click" Padding="7,5"
+                                ToolTip="Fill colour">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="FILL" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <Grid Width="22" Height="22">
+                                    <Border x:Name="FillSwatch" CornerRadius="4" BorderThickness="1" BorderBrush="#55FFFFFF"/>
+                                    <Path x:Name="NoFillMark" Data="M3,19 L19,3" Stroke="#FFE53935" StrokeThickness="2"/>
+                                </Grid>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="OpacityButton" Style="{StaticResource GhostButton}" Click="OpacityButton_Click" Padding="7,5"
+                                ToolTip="Opacity of the whole shape">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="OPACITY" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="OpacityText" Text="100%" Width="34" TextAlignment="Right" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextBrush}"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Popup x:Name="ColourPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade"/>
+                        <Popup x:Name="OpacityPopup" StaysOpen="False" Placement="Bottom" PlacementTarget="{Binding ElementName=OpacityButton}"
+                               AllowsTransparency="True" PopupAnimation="Fade" Closed="OpacityPopup_Closed">
+                            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="14,10" Margin="0,4,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Slider x:Name="OpacitySlider" Width="160" Minimum="10" Maximum="100" SmallChange="5" LargeChange="10"
+                                            IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"
+                                            ValueChanged="OpacitySlider_ValueChanged"/>
+                                    <TextBlock Text="{Binding Value, ElementName=OpacitySlider, StringFormat={}{0:0}%}" Width="40"
+                                               TextAlignment="Right" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
 
                     <Border Width="1" Height="24" Background="{StaticResource BorderBrush}" Margin="14,0"/>
                     <StackPanel x:Name="WidthGroup" Orientation="Horizontal">
-                    <TextBlock Text="WIDTH" Style="{StaticResource SectionLabel}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WidthLabel" Text="WIDTH" Style="{StaticResource SectionLabel}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <StackPanel x:Name="WidthPanel" Orientation="Horizontal">
                         <RadioButton Style="{StaticResource WidthToggle}" GroupName="width" Tag="2" Checked="Width_Checked" ToolTip="2 px">
                             <Border Style="{StaticResource WidthBar}" Height="2"/>
