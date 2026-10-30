@@ -44,6 +44,57 @@
                 </StackPanel>
             </Border>
 
+            <!-- Screen recording: what's recorded besides the picture. Live meters show the sound is picked up. -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel>
+                        <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RecordGradient}"
+                                Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconRecord}" Stroke="White" Width="17" Height="17"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Screen recording" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Choose the sound to record with the video. The bars move when sound is picked up."
+                                       Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,14,0,0">
+                        <Grid x:Name="MicMeterTrack" DockPanel.Dock="Right" Width="120" Height="4" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Border Background="#26FFFFFF" CornerRadius="2"/>
+                            <Border x:Name="MicMeter" Background="#FF34D399" CornerRadius="2" HorizontalAlignment="Left" Width="0"/>
+                        </Grid>
+                        <CheckBox x:Name="MicrophoneToggle" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center"
+                                  Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                            <StackPanel>
+                                <TextBlock Text="Microphone" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="MicDetail" Text="Your voice" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </DockPanel>
+                    <DockPanel Margin="0,12,0,0">
+                        <Grid x:Name="SoundMeterTrack" DockPanel.Dock="Right" Width="120" Height="4" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Border Background="#26FFFFFF" CornerRadius="2"/>
+                            <Border x:Name="SoundMeter" Background="#FF34D399" CornerRadius="2" HorizontalAlignment="Left" Width="0"/>
+                        </Grid>
+                        <CheckBox x:Name="SystemSoundToggle" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center"
+                                  Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                            <StackPanel>
+                                <TextBlock Text="System sound" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="SoundDetail" Text="What the PC plays, such as a video or a call" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </DockPanel>
+                    <CheckBox x:Name="CountdownToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
+                              Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                        <StackPanel>
+                            <TextBlock Text="3-second countdown" FontWeight="SemiBold"/>
+                            <TextBlock Text="Time to get ready after you press Record" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <TextBlock x:Name="RecordingStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
             <!-- Save location -->
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>

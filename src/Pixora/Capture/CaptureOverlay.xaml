@@ -16,8 +16,7 @@
             <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
         </Border>
         <!--
-            Recording only: confirm the area and choose the sound before recording starts. Left to right it reads as
-            the decision order: what (area), what you'll hear (sound, with live levels), how it starts, then go.
+            Recording only: confirm the area before recording starts. Sound and countdown are set in Settings.
         -->
         <Border x:Name="RecordBar" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" Cursor="Arrow"
                 Background="#F71B1D2A" BorderBrush="#FF3A3F58" BorderThickness="1" CornerRadius="14" Padding="8"
@@ -44,41 +43,11 @@
 
                 <Border Width="1" Margin="8,6" Background="{StaticResource BorderBrush}"/>
 
-                <!-- What you'll hear: each source shows its live level, so you can see your voice is picked up. -->
-                <ToggleButton x:Name="MicToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5">
-                    <StackPanel Orientation="Horizontal">
-                        <Path x:Name="MicIcon" Style="{StaticResource Icon}" Data="{StaticResource IconMic}" Width="16" Height="16"/>
-                        <StackPanel Margin="8,0,0,0" Width="96" VerticalAlignment="Center">
-                            <TextBlock x:Name="MicLabel" Text="Microphone"/>
-                            <Grid x:Name="MicMeterTrack" Height="3" Margin="0,4,0,1">
-                                <Border Background="#26FFFFFF" CornerRadius="1.5"/>
-                                <Border x:Name="MicMeter" Background="#FF34D399" CornerRadius="1.5" HorizontalAlignment="Left" Width="0"/>
-                            </Grid>
-                        </StackPanel>
-                    </StackPanel>
-                </ToggleButton>
-                <ToggleButton x:Name="SoundToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5">
-                    <StackPanel Orientation="Horizontal">
-                        <Path x:Name="SoundIcon" Style="{StaticResource Icon}" Data="{StaticResource IconSpeaker}" Width="16" Height="16"/>
-                        <StackPanel Margin="8,0,0,0" Width="96" VerticalAlignment="Center">
-                            <TextBlock x:Name="SoundLabel" Text="System sound"/>
-                            <Grid x:Name="SoundMeterTrack" Height="3" Margin="0,4,0,1">
-                                <Border Background="#26FFFFFF" CornerRadius="1.5"/>
-                                <Border x:Name="SoundMeter" Background="#FF34D399" CornerRadius="1.5" HorizontalAlignment="Left" Width="0"/>
-                            </Grid>
-                        </StackPanel>
-                    </StackPanel>
-                </ToggleButton>
-                <ToggleButton x:Name="CountdownToggle" Focusable="False" Style="{StaticResource OptionToggle}" Padding="10,5"
-                              ToolTip="Count down 3 seconds before recording starts (C)">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconTimer}" Width="16" Height="16"/>
-                        <TextBlock x:Name="CountdownLabel" Text="3 s" Margin="7,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </ToggleButton>
-
-                <Border Width="1" Margin="2,6,8,6" Background="{StaticResource BorderBrush}"/>
-
+                <!-- What you'll hear, at a glance; chosen in Settings so the bar stays simple. -->
+                <StackPanel x:Name="SoundStatus" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,12,0" Background="Transparent">
+                    <Path x:Name="MicIcon" Style="{StaticResource Icon}" Width="16" Height="16"/>
+                    <Path x:Name="SoundIcon" Style="{StaticResource Icon}" Width="16" Height="16" Margin="10,0,0,0"/>
+                </StackPanel>
                 <!-- Go: one unmistakable primary action, keys shown on the buttons. -->
                 <Button x:Name="RecordButton" Focusable="False" Style="{StaticResource RecordActionButton}" ToolTip="Start recording">
                     <StackPanel Orientation="Horizontal">

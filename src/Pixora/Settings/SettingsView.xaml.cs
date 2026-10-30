@@ -8,7 +8,7 @@ using Pixora.IO;
 
 namespace Pixora.Settings;
 
-/// <summary>The Settings page of the main window: shortcuts and screenshot folder.</summary>
+/// <summary>The Settings page of the main window: shortcuts, recording sound and screenshot folder.</summary>
 public partial class SettingsView : UserControl
 {
     const string RecordingPrompt = "Press the new shortcut…";
@@ -18,6 +18,9 @@ public partial class SettingsView : UserControl
         InitializeComponent();
         Loaded += (_, _) => Refresh();
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
+        _meterTimer.Tick += (_, _) => UpdateMeters();
+        IsVisibleChanged += (_, _) => { if (IsVisible) StartMeters(); else StopMeters(); };
+        Unloaded += (_, _) => StopMeters();
     }
 
     /// <summary>True while a shortcut box is waiting for a key combination.</summary>
@@ -32,6 +35,7 @@ public partial class SettingsView : UserControl
         ShowShortcuts();
         ShowFolder();
         ShowStartup();
+        ShowRecording();
         foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
         {
             var configured = AppSettings.Current.GetHotkey(kind);
@@ -162,6 +166,85 @@ public partial class SettingsView : UserControl
         _editing = null;
         ShowShortcuts();
     }
+    // ---- screen recording --------------------------------------------------------------------
+
+    readonly System.Windows.Threading.DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    Capture.Recording.AudioMixer? _meters;
+    List<string> _meterProblems = new();
+    double _micLevel, _soundLevel;
+    bool _showingRecording;
+
+    void ShowRecording()
+    {
+        _showingRecording = true;
+        MicrophoneToggle.IsChecked = AppSettings.Current.RecordMicrophone;
+        SystemSoundToggle.IsChecked = AppSettings.Current.RecordSystemSound;
+        CountdownToggle.IsChecked = AppSettings.Current.RecordCountdown;
+        _showingRecording = false;
+    }
+
+    void RecordOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showingRecording)
+            return;
+        AppSettings.Current.RecordMicrophone = MicrophoneToggle.IsChecked == true;
+        AppSettings.Current.RecordSystemSound = SystemSoundToggle.IsChecked == true;
+        AppSettings.Current.RecordCountdown = CountdownToggle.IsChecked == true;
+        if (AppSettings.Current.Save())
+            RecordingStatus.Visibility = Visibility.Collapsed;
+        else
+            SetStatus(RecordingStatus, "The change works now, but couldn't be saved for next time.", warning: true);
+        if (sender != CountdownToggle && IsVisible)
+            StartMeters();
+    }
+
+    /// <summary>Opens the chosen sources just to show their levels, while this page is on screen.</summary>
+    void StartMeters()
+    {
+        StopMeters();
+        _meterProblems = new List<string>();
+        bool mic = AppSettings.Current.RecordMicrophone, sound = AppSettings.Current.RecordSystemSound;
+        if (mic || sound)
+        {
+            _meters = new Capture.Recording.AudioMixer(mic, sound, _meterProblems);
+            _meters.Start();
+            _meterTimer.Start();
+        }
+        ShowSourceState(mic, MicDetail, MicMeterTrack, "microphone", "Your voice");
+        ShowSourceState(sound, SoundDetail, SoundMeterTrack, "system sound", "What the PC plays, such as a video or a call");
+    }
+
+    /// <summary>A missing or blocked device says so under its switch, in place of the description.</summary>
+    void ShowSourceState(bool on, TextBlock detail, FrameworkElement meter, string problemKey, string description)
+    {
+        string? problem = on ? _meterProblems.FirstOrDefault(p => p.Contains(problemKey)) : null;
+        detail.Text = problem is null ? description : $"{char.ToUpper(problem[0])}{problem[1..]}";
+        detail.Foreground = (Brush)FindResource(problem is null ? "MutedBrush" : "SparkBrush");
+        meter.Visibility = on && problem is null ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    void StopMeters()
+    {
+        _meterTimer.Stop();
+        _meters?.Dispose();
+        _meters = null;
+        _micLevel = _soundLevel = 0;
+        MicMeter.Width = SoundMeter.Width = 0;
+    }
+
+    void UpdateMeters()
+    {
+        if (_meters is null)
+            return;
+        _meters.Discard();
+        var (mic, sound) = _meters.TakeLevels();
+        // Rise at once, fall gently, on a square-root scale so quiet speech still moves the bar.
+        _micLevel = Math.Max(Math.Sqrt(mic ?? 0), _micLevel * 0.85);
+        _soundLevel = Math.Max(Math.Sqrt(sound ?? 0), _soundLevel * 0.85);
+        MicMeter.Width = MicMeterTrack.ActualWidth * Math.Min(1, _micLevel);
+        SoundMeter.Width = SoundMeterTrack.ActualWidth * Math.Min(1, _soundLevel);
+    }
+
     // ---- screenshot folder -------------------------------------------------------------------
 
     void ShowFolder()
