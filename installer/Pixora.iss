@@ -49,6 +49,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startup"; Description: "Start Pixora when I sign in to Windows (runs in the tray)"; GroupDescription: "Startup:"; Flags: unchecked
 
+[InstallDelete]
+; Up to 0.8.0 the app shipped self-contained. Clear that runtime out of an upgraded folder: a leftover
+; hostfxr.dll would make Pixora.exe start as self-contained against the old files. The app's own
+; DLLs are copied back straight after.
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\createdump.exe"
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -64,6 +71,66 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// The app is published framework-dependent, so it needs the .NET 8 Desktop Runtime (x64).
+// This link always points at Microsoft's latest 8.0 patch.
+const
+  RuntimeUrl = 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe';
+  RuntimeFile = 'windowsdesktop-runtime-win-x64.exe';
+
+var
+  DownloadPage: TDownloadWizardPage;
+
+function DesktopRuntimeInstalled: Boolean;
+var
+  FindRec: TFindRec;
+begin
+  // Pixora targets net8.0, which rolls forward to newer 8.x patches but not to 9.0.
+  Result := FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*'), FindRec);
+  if Result then
+    FindClose(FindRec);
+end;
+
+procedure InitializeWizard;
+begin
+  DownloadPage := CreateDownloadPage('Downloading .NET 8 Desktop Runtime',
+    'Pixora needs the .NET 8 Desktop Runtime, which is not on this PC yet.', nil);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  if DesktopRuntimeInstalled then
+    Exit;
+
+  DownloadPage.Clear;
+  DownloadPage.Add(RuntimeUrl, RuntimeFile, '');
+  DownloadPage.Show;
+  try
+    try
+      DownloadPage.Download;
+    except
+      Result := 'Could not download the .NET 8 Desktop Runtime (' + GetExceptionMessage + '). ' +
+        'Check the internet connection, or install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again.';
+      Exit;
+    end;
+  finally
+    DownloadPage.Hide;
+  end;
+
+  // The runtime installs for all users and asks for administrator approval itself.
+  if not ShellExec('', ExpandConstant('{tmp}\' + RuntimeFile), '/install /passive /norestart', '',
+    SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+    Result := 'Could not start the .NET 8 Desktop Runtime installer: ' + SysErrorMessage(ResultCode)
+  // 3010 and 1641 mean installed but a restart is due; 1638 means a newer copy is already there.
+  else if (ResultCode = 3010) or (ResultCode = 1641) then
+    NeedsRestart := True
+  else if (ResultCode <> 0) and (ResultCode <> 1638) and not DesktopRuntimeInstalled then
+    Result := 'The .NET 8 Desktop Runtime was not installed (code ' + IntToStr(ResultCode) + '). ' +
+      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again.';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // The Run value may have been set from the app's Settings rather than by this installer.

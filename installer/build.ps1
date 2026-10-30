@@ -1,5 +1,6 @@
-# Builds installer\Output\Pixora-Setup-<version>.exe: publishes Pixora self-contained for x64
-# (so users don't need the .NET runtime) and compiles Pixora.iss with Inno Setup 6.
+# Builds installer\Output\Pixora-Setup-<version>.exe: publishes Pixora framework-dependent for x64
+# and compiles Pixora.iss with Inno Setup 6. Leaving the .NET runtime out keeps the installer
+# about 5 MB instead of 50; setup downloads the .NET 8 Desktop Runtime when the PC lacks it.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1
 $ErrorActionPreference = 'Stop'
 
@@ -24,7 +25,7 @@ $version = ([xml](Get-Content $project)).Project.PropertyGroup.Version | Where-O
 Write-Host "Pixora $version"
 
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
-& $dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=none -p:SatelliteResourceLanguages=en -o $publishDir
+& $dotnet publish $project -c Release -r win-x64 --self-contained false -p:DebugType=none -p:SatelliteResourceLanguages=en -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
 & $iscc "/DAppVersion=$version" "/DPublishDir=$publishDir" (Join-Path $PSScriptRoot 'Pixora.iss')
