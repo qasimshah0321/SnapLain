@@ -1,12 +1,12 @@
 # Pixora
 
-A small Windows screen-capture, screen-recording and annotation tool (C# / WPF / .NET 8).
+A small Windows screen-capture, screen-recording, video-editing and annotation tool (C# / WPF / .NET 8).
 Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
 
 ## Screenshots
 
 **Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay) or **Record** a screen
-video with your voice, browse recent captures and recordings, and change the save folder and shortcuts under Settings.
+video with your voice, browse recent captures and recordings (and **Edit video** to add text and trim), and change the save folder and shortcuts under Settings.
 
 ![Pixora main window](screenshots/Mainwindow.png)
 
@@ -42,6 +42,18 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
   screenshot folder as `Pixora_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
 - Areas larger than 4096 × 2304 (e.g. several monitors) are scaled down to fit the encoder
 
+**Video editor** (Recent captures › a recording's **Edit video** button)
+- **Text over the video**: **Add text** (T, or double-click the video where it should go), type it, drag it into
+  place. Size, colour, bold, a background box (or an outline that stays readable on any picture) and fade in/out
+- A **timeline** shows each text as a bar: drag it to change when the text shows, or drag its ends; edges snap to
+  the playhead. Exact times can be typed too
+- **Trim**: drag the yellow handles of the video track, or press **I** / **O** to start or end at the playhead
+- Play/pause (Space), step a frame (← →, Shift for a second), undo/redo (Ctrl+Z / Ctrl+Y); edits are kept, so
+  closing and reopening the editor carries on where you left off
+- **Export video** (Ctrl+E) writes a new `…_edited.mp4` next to the recording, which is never changed. The preview
+  and the export draw the text the same way, so the video looks exactly like the editor. Exporting runs faster than
+  real time on the graphics card's encoder, with a progress bar and Cancel
+
 **Runs in the background**
 - Closing the window keeps Pixora in the notification area (system tray) with the shortcut still active.
   Click the tray icon to reopen it; right-click for Capture / Scrolling / Fullscreen / Delayed / Record screen, the screenshot
@@ -62,7 +74,7 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 - The main window lists them newest first with thumbnail, time, size and dimensions;
   double-click (or Enter) opens one in the editor; hover for Edit / Copy / Show in folder
 - Recordings are listed too, with a frame as thumbnail and their length: double-click plays one in the default
-  video app; Copy puts the file on the clipboard to paste into a chat, mail or folder
+  video app; **Edit video** opens the video editor; Copy puts the file on the clipboard to paste into a chat, mail or folder
 - Per-monitor DPI aware, so captures are in physical pixels
 
 **Editor**
@@ -151,6 +163,8 @@ src/Pixora/
   Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
   Capture/Recording/   ScreenRecorder (GDI frame loop), Mp4Writer (Media Foundation Sink Writer, H.264 + AAC),
                        AudioMixer (WASAPI microphone + loopback), RecordingHud
+  VideoEditor/ VideoEditorWindow, VideoTimeline, OverlayTextElement (text drawn for preview and export),
+               VideoExporter (Source Reader decode → text blend → Mp4Writer), VideoEdit (edits, kept in %AppData%)
   Editor/    AnnotationCanvas (render + input), EditorWindow, UndoStack, Model/ (annotations, document)
   IO/        ProjectFile (.pixora save/load, export)
   Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page)
@@ -164,6 +178,7 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
+- Video editor: arrows and shapes, blur a region, cut out a middle section, zoom, image watermark
 - Choosing the microphone device
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

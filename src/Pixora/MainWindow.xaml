@@ -167,6 +167,10 @@
                                     <Button x:Name="EditButton" Style="{StaticResource IconButton}" Click="EditItem_Click" ToolTip="Open in editor">
                                         <Path x:Name="EditIcon" Style="{StaticResource Icon}" Data="{StaticResource IconEdit}" Width="16" Height="16"/>
                                     </Button>
+                                    <Button x:Name="VideoEditButton" Style="{StaticResource IconButton}" Click="EditVideo_Click"
+                                            ToolTip="Edit video: add text, trim" Visibility="Collapsed">
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconEdit}" Width="16" Height="16"/>
+                                    </Button>
                                     <Button x:Name="CopyButton" Style="{StaticResource IconButton}" Click="CopyItem_Click" ToolTip="Copy image">
                                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconCopy}" Width="16" Height="16"/>
                                     </Button>
@@ -181,6 +185,7 @@
                                     <Setter TargetName="EditButton" Property="ToolTip" Value="Play"/>
                                     <Setter TargetName="EditIcon" Property="Data" Value="{StaticResource IconPlay}"/>
                                     <Setter TargetName="CopyButton" Property="ToolTip" Value="Copy video file"/>
+                                    <Setter TargetName="VideoEditButton" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                     <Setter TargetName="Actions" Property="Opacity" Value="1"/>
