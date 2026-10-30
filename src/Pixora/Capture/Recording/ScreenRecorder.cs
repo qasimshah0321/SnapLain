@@ -21,14 +21,17 @@ public sealed class ScreenRecorder
     readonly Int32Rect _area;
     readonly string _path;
     readonly bool _microphone, _systemSound;
+    readonly CameraOverlay? _camera;
     readonly Stopwatch _clock = new();
     readonly TaskCompletionSource<TimeSpan> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly TaskCompletionSource<IReadOnlyList<string>> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     volatile bool _stopping, _paused;
 
-    public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false)
+    /// <param name="camera">Draws the camera picture into each frame while its bubble is shown.</param>
+    public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false, CameraOverlay? camera = null)
     {
         _area = area;
+        _camera = camera;
         _path = path;
         _microphone = microphone;
         _systemSound = systemSound;
@@ -113,6 +116,7 @@ public sealed class ScreenRecorder
                         continue;
                     }
                     grabber.Grab();
+                    _camera?.DrawInto(grabber.Pixels, Width, Height, _area);
                     writer.WriteFrame(grabber.Pixels, index * frameTicks, frameTicks);
                     written = index;
                 }

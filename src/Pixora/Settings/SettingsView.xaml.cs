@@ -180,7 +180,10 @@ public partial class SettingsView : UserControl
         MicrophoneToggle.IsChecked = AppSettings.Current.RecordMicrophone;
         SystemSoundToggle.IsChecked = AppSettings.Current.RecordSystemSound;
         CountdownToggle.IsChecked = AppSettings.Current.RecordCountdown;
+        CameraToggle.IsChecked = AppSettings.Current.RecordCamera;
+        CameraMirrorToggle.IsChecked = AppSettings.Current.CameraMirror;
         _showingRecording = false;
+        ShowCameraChoices();
     }
 
     void RecordOption_Changed(object sender, RoutedEventArgs e)
@@ -190,12 +193,82 @@ public partial class SettingsView : UserControl
         AppSettings.Current.RecordMicrophone = MicrophoneToggle.IsChecked == true;
         AppSettings.Current.RecordSystemSound = SystemSoundToggle.IsChecked == true;
         AppSettings.Current.RecordCountdown = CountdownToggle.IsChecked == true;
+        AppSettings.Current.RecordCamera = CameraToggle.IsChecked == true;
+        AppSettings.Current.CameraMirror = CameraMirrorToggle.IsChecked == true;
+        SaveRecordingSettings();
+        ShowCameraChoices();
+        if ((sender == MicrophoneToggle || sender == SystemSoundToggle) && IsVisible)
+            StartMeters();
+    }
+
+    void SaveRecordingSettings()
+    {
         if (AppSettings.Current.Save())
             RecordingStatus.Visibility = Visibility.Collapsed;
         else
             SetStatus(RecordingStatus, "The change works now, but couldn't be saved for next time.", warning: true);
-        if (sender != CountdownToggle && IsVisible)
-            StartMeters();
+    }
+
+    // ---- camera ----
+
+    static string ShapeName(Capture.Recording.CameraShape shape) =>
+        shape == Capture.Recording.CameraShape.Circle ? "Circle" : "Rounded corners";
+
+    /// <summary>The camera options under the switch, showing what is chosen.</summary>
+    void ShowCameraChoices()
+    {
+        var settings = AppSettings.Current;
+        CameraOptions.Visibility = settings.RecordCamera ? Visibility.Visible : Visibility.Collapsed;
+        CameraShapeText.Text = ShapeName(settings.CameraShape);
+        CameraSizeText.Text = settings.CameraSize.ToString();
+        if (!settings.RecordCamera)
+            return;
+        var cameras = Capture.Recording.Webcam.List();
+        var chosen = cameras.FirstOrDefault(c => c.Id == settings.CameraId) ?? cameras.FirstOrDefault();
+        CameraDeviceText.Text = chosen?.Name ?? "No camera found";
+        CameraDeviceButton.IsEnabled = cameras.Count > 1; // nothing to choose between with one camera
+        CameraDetail.Text = cameras.Count == 0
+            ? "No camera was found. Recordings go on without it."
+            : "You in a bubble on the video. Drag it anywhere while recording; scroll on it to resize.";
+        CameraDetail.Foreground = (Brush)FindResource(cameras.Count == 0 ? "SparkBrush" : "MutedBrush");
+    }
+
+    /// <summary>A menu of cameras, shapes or sizes below the button; picking one saves it.</summary>
+    void CameraChoice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string kind } button)
+            return;
+        var settings = AppSettings.Current;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void Add(string header, bool chosen, Action pick)
+        {
+            var item = new MenuItem { Header = header, IsChecked = chosen };
+            item.Click += (_, _) =>
+            {
+                pick();
+                SaveRecordingSettings();
+                ShowCameraChoices();
+            };
+            menu.Items.Add(item);
+        }
+        switch (kind)
+        {
+            case "device":
+                var cameras = Capture.Recording.Webcam.List();
+                var current = cameras.FirstOrDefault(c => c.Id == settings.CameraId) ?? cameras.FirstOrDefault();
+                foreach (var camera in cameras)
+                    Add(camera.Name, camera == current, () => settings.CameraId = camera.Id);
+                break;
+            case "shape":
+                foreach (var shape in Enum.GetValues<Capture.Recording.CameraShape>())
+                    Add(ShapeName(shape), settings.CameraShape == shape, () => settings.CameraShape = shape);
+                break;
+            case "size":
+                foreach (var size in Enum.GetValues<Capture.Recording.CameraSize>())
+                    Add(size.ToString(), settings.CameraSize == size, () => settings.CameraSize = size);
+                break;
+        }
+        menu.IsOpen = true;
     }
 
     /// <summary>Opens the chosen sources just to show their levels, while this page is on screen.</summary>

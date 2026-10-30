@@ -82,6 +82,9 @@ public partial class CaptureOverlay : Window
     /// <summary>Recording countdown choice, from Settings.</summary>
     public bool RecordCountdown => AppSettings.Current.RecordCountdown;
 
+    /// <summary>Recording camera choice, from Settings.</summary>
+    public bool RecordCamera => AppSettings.Current.RecordCamera;
+
     // ---- recording bar (confirm mode) ----------------------------------------------------------
 
     /// <summary>Enter records; F picks the whole screen.</summary>
@@ -127,7 +130,9 @@ public partial class CaptureOverlay : Window
         SoundIcon.Data = (Geometry)FindResource(RecordSystemSound ? "IconSpeaker" : "IconSpeakerOff");
         MicIcon.Stroke = (Brush)FindResource(RecordMicrophone ? "TextBrush" : "FaintBrush");
         SoundIcon.Stroke = (Brush)FindResource(RecordSystemSound ? "TextBrush" : "FaintBrush");
-        SoundStatus.ToolTip = $"Microphone {(RecordMicrophone ? "on" : "off")}  ·  System sound {(RecordSystemSound ? "on" : "off")}\nChange in Pixora › Settings › Screen recording";
+        CameraIcon.Data = (Geometry)FindResource(RecordCamera ? "IconCamera" : "IconCameraOff");
+        CameraIcon.Stroke = (Brush)FindResource(RecordCamera ? "TextBrush" : "FaintBrush");
+        SoundStatus.ToolTip = $"Microphone {(RecordMicrophone ? "on" : "off")}  ·  System sound {(RecordSystemSound ? "on" : "off")}  ·  Camera {(RecordCamera ? "on" : "off")}\nChange in Pixora › Settings › Screen recording";
     }
 
     void OnMouseDown(object sender, MouseButtonEventArgs e)

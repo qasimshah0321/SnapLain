@@ -34,6 +34,23 @@ public sealed class AppSettings
     /// <summary>Screen recordings include what the computer plays; chosen on the recording bar.</summary>
     public bool RecordSystemSound { get; set; } = true;
 
+    /// <summary>Screen recordings show the webcam in a bubble, drawn into the video where the bubble sits.</summary>
+    public bool RecordCamera { get; set; }
+
+    /// <summary>The camera's device path (<see cref="Capture.Recording.CameraDevice.Id"/>); null for the first one.</summary>
+    public string? CameraId { get; set; }
+
+    public Capture.Recording.CameraShape CameraShape { get; set; } = Capture.Recording.CameraShape.Rounded;
+
+    public Capture.Recording.CameraSize CameraSize { get; set; } = Capture.Recording.CameraSize.Medium;
+
+    /// <summary>Flip the camera left to right, as in a mirror (how people expect to see themselves).</summary>
+    public bool CameraMirror { get; set; } = true;
+
+    /// <summary>Where the bubble was last left, 0–1 across the recording area (1, 1 is the bottom-right corner).</summary>
+    public double CameraX { get; set; } = 1;
+    public double CameraY { get; set; } = 1;
+
     /// <summary>Whether the "still running in the notification area" hint has been shown once.</summary>
     public bool TrayHintShown { get; set; }
 

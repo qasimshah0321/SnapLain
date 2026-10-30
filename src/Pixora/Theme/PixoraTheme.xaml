@@ -63,6 +63,8 @@
     <StreamGeometry x:Key="IconPlay">M7,4 L19,12 L7,20 Z</StreamGeometry>
     <StreamGeometry x:Key="IconMic">M12,2.5 A3,3 0 0 1 15,5.5 V11.5 A3,3 0 0 1 9,11.5 V5.5 A3,3 0 0 1 12,2.5 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21.5 M8.5,21.5 H15.5</StreamGeometry>
     <StreamGeometry x:Key="IconMicOff">M12,2.5 A3,3 0 0 1 15,5.5 V11.5 A3,3 0 0 1 9,11.5 V5.5 A3,3 0 0 1 12,2.5 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21.5 M8.5,21.5 H15.5 M3,3 L21,21</StreamGeometry>
+    <StreamGeometry x:Key="IconCamera">M4.5,6.5 H13.5 A2,2 0 0 1 15.5,8.5 V15.5 A2,2 0 0 1 13.5,17.5 H4.5 A2,2 0 0 1 2.5,15.5 V8.5 A2,2 0 0 1 4.5,6.5 Z M15.5,10.5 L21.5,7 V17 L15.5,13.5</StreamGeometry>
+    <StreamGeometry x:Key="IconCameraOff">M4.5,6.5 H13.5 A2,2 0 0 1 15.5,8.5 V15.5 A2,2 0 0 1 13.5,17.5 H4.5 A2,2 0 0 1 2.5,15.5 V8.5 A2,2 0 0 1 4.5,6.5 Z M15.5,10.5 L21.5,7 V17 L15.5,13.5 M3,3 L21,21</StreamGeometry>
     <StreamGeometry x:Key="IconSpeakerOff">M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9.5 L21,14.5 M21,9.5 L16,14.5</StreamGeometry>
     <StreamGeometry x:Key="IconSpeaker">M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9.5 A3.5,3.5 0 0 1 16,14.5 M18.5,6.5 A7.5,7.5 0 0 1 18.5,17.5</StreamGeometry>
     <StreamGeometry x:Key="IconFolder">M2,5 H9 L11,8 H22 V20 H2 Z</StreamGeometry>
