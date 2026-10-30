@@ -19,7 +19,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         // Started by Windows at sign-in: no splash and no window, just the tray icon.
-        bool background = e.Args.Contains(StartupRegistration.BackgroundArgument);
+        bool background = StartupRegistration.IsSignInStart(e.Args);
 
         // One Pixora per sign-in (it lives in the tray): a second launch asks the running one to show itself.
         _instance = new Mutex(true, InstanceName, out _ownsInstance);

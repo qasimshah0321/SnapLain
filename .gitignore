@@ -4,3 +4,5 @@ obj/
 *.user
 installer/publish/
 installer/Output/
+installer/msix/layout/
+installer/.tools/
