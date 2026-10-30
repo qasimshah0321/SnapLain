@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 namespace Pixora.Native;
 
 /// <summary>
-/// The Media Foundation calls Pixora needs to write H.264 MP4 files with the Sink Writer. COM methods are
+/// The Media Foundation calls Pixora needs to write H.264 MP4 files with the Sink Writer, and read them back
+/// with the Source Reader to edit them. COM methods are
 /// called through their vtable slots, numbered as declared in mfobjects.h and mfreadwrite.h, so only the
 /// handful in use need declaring rather than every interface in full.
 /// </summary>
@@ -35,6 +36,15 @@ internal static unsafe class MediaFoundation
     public static readonly Guid MF_MT_AUDIO_BLOCK_ALIGNMENT = new("322de230-9eeb-43bd-ab7a-ff412251541d");
     public static readonly Guid MF_MT_AUDIO_BITS_PER_SAMPLE = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
 
+    public static readonly Guid MF_MT_DEFAULT_STRIDE = new("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
+    public static readonly Guid MF_PD_DURATION = new("6c990d33-bb8e-477a-8598-0d5d96fcd88a");
+    public static readonly Guid MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING = new("0f81da2c-b537-4672-a8b2-a681b17307a3");
+    public const uint MF_SOURCE_READER_FIRST_VIDEO_STREAM = 0xFFFFFFFC, MF_SOURCE_READER_FIRST_AUDIO_STREAM = 0xFFFFFFFD;
+    public const uint MF_SOURCE_READER_ANY_STREAM = 0xFFFFFFFE, MF_SOURCE_READER_ALL_STREAMS = 0xFFFFFFFE;
+    public const uint MF_SOURCE_READER_MEDIASOURCE = 0xFFFFFFFF;
+    public const uint MF_SOURCE_READERF_ERROR = 0x1, MF_SOURCE_READERF_ENDOFSTREAM = 0x2;
+    const int MF_E_ATTRIBUTENOTFOUND = unchecked((int)0xC00D36E6);
+
     [DllImport("mfplat.dll")] static extern int MFStartup(uint version, uint flags);
     [DllImport("mfplat.dll")] static extern int MFShutdown();
     [DllImport("mfplat.dll")] static extern int MFCreateAttributes(out IntPtr attributes, uint initialSize);
@@ -44,6 +54,9 @@ internal static unsafe class MediaFoundation
 
     [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)]
     static extern int MFCreateSinkWriterFromURL(string url, IntPtr byteStream, IntPtr attributes, out IntPtr sinkWriter);
+
+    [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)]
+    static extern int MFCreateSourceReaderFromURL(string url, IntPtr attributes, out IntPtr sourceReader);
 
     public static void Startup() => Check(MFStartup(MF_VERSION, MFSTARTUP_FULL));
     public static void Shutdown() => MFShutdown();
@@ -57,6 +70,12 @@ internal static unsafe class MediaFoundation
     {
         Check(MFCreateSinkWriterFromURL(path, IntPtr.Zero, attributes, out var writer));
         return writer;
+    }
+
+    public static IntPtr CreateSourceReader(string path, IntPtr attributes)
+    {
+        Check(MFCreateSourceReaderFromURL(path, attributes, out var reader));
+        return reader;
     }
 
     public static void Release(ref IntPtr unknown)
@@ -77,6 +96,28 @@ internal static unsafe class MediaFoundation
     public static void SetGuid(IntPtr attributes, Guid key, Guid value) =>
         Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, Guid*, int>)Slot(attributes, 24))(attributes, &key, &value));
 
+    /// <summary>The value, or null if the attribute isn't set.</summary>
+    public static uint? GetUInt32(IntPtr attributes, Guid key)
+    {
+        uint value;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, uint*, int>)Slot(attributes, 7))(attributes, &key, &value);
+        return hr == MF_E_ATTRIBUTENOTFOUND ? null : Checked(hr, value);
+    }
+
+    public static ulong? GetUInt64(IntPtr attributes, Guid key)
+    {
+        ulong value;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, ulong*, int>)Slot(attributes, 8))(attributes, &key, &value);
+        return hr == MF_E_ATTRIBUTENOTFOUND ? null : Checked(hr, value);
+    }
+
+    public static Guid? GetGuid(IntPtr attributes, Guid key)
+    {
+        Guid value;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, Guid*, int>)Slot(attributes, 10))(attributes, &key, &value);
+        return hr == MF_E_ATTRIBUTENOTFOUND ? null : Checked(hr, value);
+    }
+
     /// <summary>Two 32-bit values packed the way MFSetAttributeSize / MFSetAttributeRatio do.</summary>
     public static void SetPair(IntPtr attributes, Guid key, uint high, uint low) =>
         SetUInt64(attributes, key, ((ulong)high << 32) | low);
@@ -89,16 +130,41 @@ internal static unsafe class MediaFoundation
     public static void SetSampleDuration(IntPtr sample, long duration) =>
         Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(sample, 38))(sample, duration));
 
+    public static long GetSampleTime(IntPtr sample)
+    {
+        long time;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, long*, int>)Slot(sample, 35))(sample, &time));
+        return time;
+    }
+
+    public static long GetSampleDuration(IntPtr sample)
+    {
+        long duration;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, long*, int>)Slot(sample, 37))(sample, &duration));
+        return duration;
+    }
+
+    /// <summary>The sample's data as one buffer (a new reference to release).</summary>
+    public static IntPtr ConvertToContiguousBuffer(IntPtr sample)
+    {
+        IntPtr buffer;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)Slot(sample, 41))(sample, &buffer));
+        return buffer;
+    }
+
     public static void AddBuffer(IntPtr sample, IntPtr buffer) =>
         Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Slot(sample, 42))(sample, buffer));
 
     // ---- IMFMediaBuffer ----
 
-    public static byte* Lock(IntPtr buffer)
+    public static byte* Lock(IntPtr buffer) => Lock(buffer, out _);
+
+    public static byte* Lock(IntPtr buffer, out uint length)
     {
         byte* data;
         uint max, current;
         Check(((delegate* unmanaged[Stdcall]<IntPtr, byte**, uint*, uint*, int>)Slot(buffer, 3))(buffer, &data, &max, &current));
+        length = current;
         return data;
     }
 
@@ -130,7 +196,62 @@ internal static unsafe class MediaFoundation
     public static void FinalizeWriting(IntPtr writer) =>
         Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 11))(writer));
 
+    // ---- IMFSourceReader ----
+
+    public static void SetStreamSelection(IntPtr reader, uint stream, bool selected) =>
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, int, int>)Slot(reader, 4))(reader, stream, selected ? 1 : 0));
+
+    /// <summary>The stream's type as stored in the file (a new reference to release).</summary>
+    public static IntPtr GetNativeMediaType(IntPtr reader, uint stream)
+    {
+        IntPtr type;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, int>)Slot(reader, 5))(reader, stream, 0, &type));
+        return type;
+    }
+
+    /// <summary>The type the stream is decoded to (a new reference to release).</summary>
+    public static IntPtr GetCurrentMediaType(IntPtr reader, uint stream)
+    {
+        IntPtr type;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Slot(reader, 6))(reader, stream, &type));
+        return type;
+    }
+
+    public static void SetCurrentMediaType(IntPtr reader, uint stream, IntPtr mediaType) =>
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, IntPtr, int>)Slot(reader, 7))(reader, stream, IntPtr.Zero, mediaType));
+
+    /// <summary>
+    /// The next decoded sample of any selected stream. The sample is null at a gap or the end of a stream;
+    /// release it when not null.
+    /// </summary>
+    public static (uint Stream, uint Flags, long Time, IntPtr Sample) ReadSample(IntPtr reader, uint stream)
+    {
+        uint actual, flags;
+        long time;
+        IntPtr sample;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, uint*, uint*, long*, IntPtr*, int>)Slot(reader, 9))(
+            reader, stream, 0, &actual, &flags, &time, &sample));
+        return (actual, flags, time, sample);
+    }
+
+    /// <summary>The file's length in 100-nanosecond units, or 0 if unknown.</summary>
+    public static long GetDuration(IntPtr reader)
+    {
+        // PROPVARIANT: a 2-byte type tag, padding, then the value at offset 8; VT_UI8 = 21.
+        byte* variant = stackalloc byte[24];
+        new Span<byte>(variant, 24).Clear();
+        Guid key = MF_PD_DURATION;
+        int hr = ((delegate* unmanaged[Stdcall]<IntPtr, uint, Guid*, byte*, int>)Slot(reader, 12))(reader, MF_SOURCE_READER_MEDIASOURCE, &key, variant);
+        return hr >= 0 && *(ushort*)variant == 21 ? *(long*)(variant + 8) : 0;
+    }
+
     static void* Slot(IntPtr unknown, int index) => (*(void***)unknown)[index];
 
     static void Check(int hr) => Marshal.ThrowExceptionForHR(hr);
+
+    static T Checked<T>(int hr, T value)
+    {
+        Check(hr);
+        return value;
+    }
 }

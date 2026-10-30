@@ -546,6 +546,12 @@ public partial class MainWindow : Window
             OpenItem(item);
     }
 
+    void EditVideo_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is CaptureItem item)
+            VideoEditor.VideoEditorWindow.OpenFile(item.Path, this);
+    }
+
     /// <summary>Images open in the editor; recordings play in the default video app.</summary>
     void OpenItem(CaptureItem item)
     {
