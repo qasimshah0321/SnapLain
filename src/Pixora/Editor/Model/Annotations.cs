@@ -229,11 +229,43 @@ public sealed class TextAnnotation : Annotation
     public double Y { get; set; }
     public string Text { get; set; } = "";
 
-    double FontSize => 14 + StrokeWidth * 2.5;
+    // Text style. Files saved before these existed leave them unset and keep their original look:
+    // Segoe UI semibold, sized by the stroke width.
+
+    /// <summary>Font size in image pixels; null to follow the stroke width.</summary>
+    public double? Size { get; set; }
+
+    /// <summary>Font family name; null for Segoe UI.</summary>
+    public string? Font { get; set; }
+
+    /// <summary>True bold, false regular; null for the original semibold.</summary>
+    public bool? Bold { get; set; }
+
+    public bool Italic { get; set; }
+
+    public const string DefaultFont = "Segoe UI";
+
+    [JsonIgnore]
+    public double FontSize => Size ?? 14 + StrokeWidth * 2.5;
+
+    [JsonIgnore]
+    public string FontName => string.IsNullOrWhiteSpace(Font) ? DefaultFont : Font;
+
+    [JsonIgnore]
+    public bool IsBold => Bold != false;
+
+    [JsonIgnore]
+    public FontWeight Weight => Bold switch { true => FontWeights.Bold, false => FontWeights.Normal, null => FontWeights.SemiBold };
+
+    [JsonIgnore]
+    public Typeface Typeface => new(new FontFamily(FontName), Italic ? FontStyles.Italic : FontStyles.Normal, Weight, FontStretches.Normal);
+
+    /// <summary>Whether the two look the same (colour, font, size, weight, slant), words aside.</summary>
+    public bool SameStyle(TextAnnotation other) =>
+        ColorArgb == other.ColorArgb && FontSize == other.FontSize && FontName == other.FontName && Weight == other.Weight && Italic == other.Italic;
 
     FormattedText Format(double pixelsPerDip) => new(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-        new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
-        FontSize, MakeBrush(), pixelsPerDip);
+        Typeface, FontSize, MakeBrush(), pixelsPerDip);
 
     public override Rect GetBounds()
     {

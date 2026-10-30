@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Pixora.Editor.Model;
 
 namespace Pixora.Editor;
@@ -27,6 +29,13 @@ public sealed class AnnotationCanvas : FrameworkElement
     bool _moving, _moved;
     Rect? _cropRect;
 
+    // Text being typed on the picture: the box sits exactly where the text is drawn.
+    TextBox? _editor;
+    TextAnnotation? _editing;
+    int _editingIndex = -1; // where an existing text sits in the list (it's taken out while edited); -1 for new text
+    string _editingOriginal = "";
+    TextAnnotation? _editingBefore; // as it was, for undo and Esc
+
     public AnnotationCanvas()
     {
         Focusable = true;
@@ -39,8 +48,6 @@ public sealed class AnnotationCanvas : FrameworkElement
     public event Action? Changed;
     public event Action<Int32Rect>? CropRequested;
 
-    /// <summary>Asks the owner for text; returns null when cancelled.</summary>
-    public Func<string?>? RequestText { get; set; }
 
     public SnapDocument? Document
     {
@@ -53,10 +60,58 @@ public sealed class AnnotationCanvas : FrameworkElement
     public EditorTool Tool { get; set; } = EditorTool.Arrow;
     public uint CurrentColor { get; set; } = DefaultColor;
     public double CurrentWidth { get; set; } = 4;
-    public Annotation? Selected { get; private set; }
+
+    // The style new text gets; changing a text's style updates these too, so the next text matches.
+    public string CurrentFont { get; set; } = TextAnnotation.DefaultFont;
+    public double CurrentTextSize { get; set; } = 28;
+    public bool CurrentBold { get; set; } = true;
+    public bool CurrentItalic { get; set; }
+
+    Annotation? _selected;
+    public Annotation? Selected
+    {
+        get => _selected;
+        private set
+        {
+            if (_selected == value)
+                return;
+            _selected = value;
+            TextContextChanged?.Invoke();
+        }
+    }
+
+    /// <summary>The text being typed or selected, whose style the text controls show and change.</summary>
+    public TextAnnotation? ActiveText => _editing ?? Selected as TextAnnotation;
+
+    /// <summary>Raised when <see cref="ActiveText"/> may have changed.</summary>
+    public event Action? TextContextChanged;
+
+    /// <summary>Focus moving into this element (the style controls) doesn't end typing.</summary>
+    public FrameworkElement? KeepEditingWithin { get; set; }
+
+    /// <summary>Changes the style of the text being typed or the selected text (one undo step).</summary>
+    public void ApplyTextStyle(Action<TextAnnotation> change)
+    {
+        if (_editing is not null)
+        {
+            change(_editing);
+            StyleEditor();
+            return; // becomes part of the edit's undo step when typing ends
+        }
+        if (Selected is TextAnnotation text)
+        {
+            BeforeChange?.Invoke();
+            change(text);
+            NotifyChanged();
+        }
+    }
+
+    /// <summary>Returns the keyboard to the text being typed, after using a style control.</summary>
+    public void FocusTextEditor() => _editor?.Focus();
 
     public void Refresh()
     {
+        DropEditor(); // the document was replaced (undo, crop): the text being typed belonged to the old one
         Selected = null;
         InvalidateMeasure();
         InvalidateVisual();
@@ -74,16 +129,43 @@ public sealed class AnnotationCanvas : FrameworkElement
 
     public void ApplyStyleToSelected()
     {
+        if (_editing is not null)
+        {
+            _editing.ColorArgb = CurrentColor; // a text's size has its own control; width doesn't apply
+            StyleEditor();
+            return;
+        }
         if (Selected is null)
             return;
+        if (Selected is TextAnnotation { Size: not null } styled)
+        {
+            BeforeChange?.Invoke();
+            styled.ColorArgb = CurrentColor;
+            NotifyChanged();
+            return;
+        }
         BeforeChange?.Invoke();
         Selected.ColorArgb = CurrentColor;
         Selected.StrokeWidth = CurrentWidth;
         NotifyChanged();
     }
 
-    protected override Size MeasureOverride(Size availableSize) =>
-        _document is null ? new Size(0, 0) : new Size(_document.PixelWidth, _document.PixelHeight);
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _editor?.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return _document is null ? new Size(0, 0) : new Size(_document.PixelWidth, _document.PixelHeight);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        if (_editor is not null && _editing is not null)
+            _editor.Arrange(new Rect(EditorOrigin(_editing), _editor.DesiredSize));
+        return finalSize;
+    }
+
+    protected override int VisualChildrenCount => _editor is null ? 0 : 1;
+
+    protected override Visual GetVisualChild(int index) => _editor ?? throw new ArgumentOutOfRangeException(nameof(index));
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -106,6 +188,12 @@ public sealed class AnnotationCanvas : FrameworkElement
             bounds.Inflate(4, 4);
             dc.DrawRectangle(null, SelectionPen, bounds);
         }
+        if (_editor is not null && _editing is not null)
+        {
+            var bounds = new Rect(EditorOrigin(_editing), _editor.DesiredSize);
+            bounds.Inflate(3, 3);
+            dc.DrawRectangle(null, SelectionPen, bounds);
+        }
 
         if (_cropRect is Rect crop)
         {
@@ -121,6 +209,14 @@ public sealed class AnnotationCanvas : FrameworkElement
         base.OnMouseLeftButtonDown(e);
         if (_document is null)
             return;
+        if (_editor is not null)
+        {
+            // A click outside the text being typed finishes it, and does nothing else.
+            EndTextEdit(commit: true);
+            Focus();
+            e.Handled = true;
+            return;
+        }
         Focus();
         _down = _last = Clamp(e.GetPosition(this));
         e.Handled = true;
@@ -129,6 +225,11 @@ public sealed class AnnotationCanvas : FrameworkElement
         {
             case EditorTool.Select:
                 Selected = HitTopmost(_down);
+                if (e.ClickCount == 2 && Selected is TextAnnotation clicked)
+                {
+                    BeginTextEdit(clicked);
+                    break;
+                }
                 _moving = Selected is not null;
                 _moved = false;
                 CaptureMouse();
@@ -141,11 +242,15 @@ public sealed class AnnotationCanvas : FrameworkElement
                 break;
 
             case EditorTool.Text:
-                if (RequestText?.Invoke() is { Length: > 0 } text)
-                {
-                    BeforeChange?.Invoke();
-                    Add(new TextAnnotation { X = _down.X, Y = _down.Y, Text = text });
-                }
+                // Clicking existing text edits it rather than adding more on top.
+                if (HitTopmost(_down) is TextAnnotation existing)
+                    BeginTextEdit(existing);
+                else
+                    BeginTextEdit(new TextAnnotation
+                    {
+                        X = _down.X, Y = _down.Y, ColorArgb = CurrentColor, StrokeWidth = CurrentWidth,
+                        Size = CurrentTextSize, Font = CurrentFont, Bold = CurrentBold, Italic = CurrentItalic,
+                    });
                 break;
 
             case EditorTool.Crop:
@@ -266,6 +371,204 @@ public sealed class AnnotationCanvas : FrameworkElement
                 CropRequested?.Invoke(area);
             InvalidateVisual();
         }
+    }
+
+    // ---- typing text on the picture ---------------------------------------------------------------
+
+    /// <summary>
+    /// Turns <paramref name="text"/> into a box to type in, in its own font, size and colour, right where it is drawn.
+    /// Enter (or a click elsewhere) keeps the change; Shift+Enter starts a new line; Esc puts the text back as it was.
+    /// </summary>
+    void BeginTextEdit(TextAnnotation text)
+    {
+        if (_document is null)
+            return;
+        EndTextEdit(commit: true);
+        _editing = text;
+        _editingOriginal = text.Text;
+        _editingBefore = (TextAnnotation)text.Clone();
+        _editingIndex = _document.Annotations.IndexOf(text);
+        if (_editingIndex >= 0)
+            _document.Annotations.RemoveAt(_editingIndex); // drawn by the box while it's being typed
+        Selected = null;
+
+        _editor = new TextBox
+        {
+            Text = text.Text,
+            // A light veil keeps the words readable while typing, whatever the picture; the halo returns when done.
+            Background = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            Cursor = Cursors.IBeam,
+        };
+        _editor.Template = PlainTextBoxTemplate;
+        StyleEditor();
+        _editor.PreviewKeyDown += OnEditorKey;
+        _editor.TextChanged += (_, _) => { InvalidateMeasure(); InvalidateVisual(); };
+        // Typing ends when the focus moves elsewhere in Pixora, not when switching to another app.
+        _editor.LostKeyboardFocus += (_, e) =>
+        {
+            if (e.NewFocus is DependencyObject next && !IsWithin(next, KeepEditingWithin))
+                EndTextEdit(commit: true);
+        };
+        AddVisualChild(_editor);
+        TextContextChanged?.Invoke();
+        InvalidateMeasure();
+        InvalidateVisual();
+        var editor = _editor;
+        Dispatcher.BeginInvoke(() =>
+        {
+            editor.Focus();
+            editor.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    /// <summary>Gives the typing box the text's current font, size, weight, slant and colour.</summary>
+    void StyleEditor()
+    {
+        if (_editor is null || _editing is not TextAnnotation text)
+            return;
+        var brush = new SolidColorBrush(Annotation.ToColor(text.ColorArgb));
+        _editor.FontFamily = new FontFamily(text.FontName);
+        _editor.FontSize = text.FontSize;
+        _editor.FontWeight = text.Weight;
+        _editor.FontStyle = text.Italic ? FontStyles.Italic : FontStyles.Normal;
+        _editor.Foreground = brush;
+        _editor.CaretBrush = brush;
+        _editor.MinWidth = text.FontSize;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    /// <summary>Whether <paramref name="node"/> is inside <paramref name="area"/>, counting menus opened from it.</summary>
+    static bool IsWithin(DependencyObject node, DependencyObject? area)
+    {
+        for (var current = node; current is not null && area is not null;)
+        {
+            if (current == area)
+                return true;
+            current = current is System.Windows.Controls.ContextMenu menu ? menu.PlacementTarget
+                : (current is Visual ? VisualTreeHelper.GetParent(current) : null) ?? LogicalTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+
+    void OnEditorKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            EndTextEdit(commit: false);
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            EndTextEdit(commit: true);
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Puts the text back in the picture. A changed text is one undo step; new text left empty is dropped, and
+    /// clearing an existing text removes it.
+    /// </summary>
+    void EndTextEdit(bool commit)
+    {
+        if (_editor is null || _editing is null || _document is null)
+            return;
+        var editor = _editor;
+        var text = _editing;
+        _editor = null; // first, so focus changes from removing the box don't end it twice
+        _editing = null;
+        RemoveVisualChild(editor);
+
+        var before = _editingBefore!;
+        if (!commit)
+        {
+            // Esc: the text goes back exactly as it was (words and style); new text is dropped.
+            if (_editingIndex >= 0)
+                _document.Annotations.Insert(Math.Min(_editingIndex, _document.Annotations.Count), before);
+            Selected = _editingIndex >= 0 ? before : null;
+            Finish();
+            return;
+        }
+
+        string value = editor.Text.ReplaceLineEndings("\n").Trim();
+        bool changed = value != _editingOriginal || !text.SameStyle(before);
+        text.Text = value;
+        if (_editingIndex >= 0)
+        {
+            int index = Math.Min(_editingIndex, _document.Annotations.Count);
+            // The undo snapshot is taken with the text as it was, then the edited one takes its place.
+            _document.Annotations.Insert(index, changed ? before : text);
+            if (changed)
+            {
+                BeforeChange?.Invoke();
+                if (value.Length == 0)
+                    _document.Annotations.RemoveAt(index);
+                else
+                    _document.Annotations[index] = text;
+            }
+        }
+        else if (value.Length > 0)
+        {
+            BeforeChange?.Invoke();
+            _document.Annotations.Add(text);
+        }
+        Selected = value.Length > 0 ? text : null;
+        if (changed || (_editingIndex < 0 && value.Length > 0))
+            Changed?.Invoke();
+        Finish();
+
+        void Finish()
+        {
+            _editingBefore = null;
+            InvalidateMeasure();
+            InvalidateVisual();
+            TextContextChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Removes the box without touching the document (which has been replaced).</summary>
+    void DropEditor()
+    {
+        if (_editor is null)
+            return;
+        var editor = _editor;
+        _editor = null;
+        _editing = null;
+        _editingBefore = null;
+        RemoveVisualChild(editor);
+        TextContextChanged?.Invoke();
+    }
+
+    /// <summary>The box's corner, so its text lines up with where the annotation draws it.</summary>
+    static Point EditorOrigin(TextAnnotation text) => new(text.X - EditorTextInset, text.Y);
+
+    /// <summary>A TextBox indents its text by this much from its edge.</summary>
+    const double EditorTextInset = 2;
+
+    /// <summary>Just the text area: no border, padding or focus visuals of the app's text box style.</summary>
+    static readonly ControlTemplate PlainTextBoxTemplate = CreatePlainTemplate();
+
+    static ControlTemplate CreatePlainTemplate()
+    {
+        var host = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost");
+        host.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
+        host.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
+        host.SetValue(Control.FocusVisualStyleProperty, null);
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Control.Background))
+        {
+            RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent,
+        });
+        border.AppendChild(host);
+        var template = new ControlTemplate(typeof(TextBox)) { VisualTree = border };
+        template.Seal();
+        return template;
     }
 
     void Add(Annotation annotation)

@@ -44,7 +44,7 @@ public partial class EditorWindow : Window
 
         Surface.LayoutTransform = _zoom;
         Surface.Document = document;
-        Surface.RequestText = PromptText;
+
         Surface.BeforeChange += () => _undo.Push(_document.Snapshot());
         Surface.Changed += OnDocumentChanged;
         Surface.CropRequested += area =>
@@ -63,6 +63,10 @@ public partial class EditorWindow : Window
 
         SelectTool(EditorTool.Arrow);
         SetColor(AnnotationCanvas.DefaultColor);
+        Surface.KeepEditingWithin = StylePanel;
+        Surface.TextContextChanged += ShowTextStyle;
+        BuildFontMenu();
+        ShowTextStyle();
         Loaded += (_, _) => FitToWindow();
         UpdateChrome();
     }
@@ -136,6 +140,7 @@ public partial class EditorWindow : Window
         if (Surface is null || sender is not RadioButton { Tag: string tag })
             return;
         Surface.Tool = Enum.Parse<EditorTool>(tag);
+        ShowTextStyle();
         Surface.Cursor = Surface.Tool switch
         {
             EditorTool.Select => Cursors.Arrow,
@@ -159,6 +164,134 @@ public partial class EditorWindow : Window
     {
         Surface.CurrentColor = argb;
         CurrentSwatch.Background = new SolidColorBrush(Annotation.ToColor(argb));
+    }
+
+    // ---- text style ----------------------------------------------------------------------
+
+    /// <summary>Common Windows fonts, each listed in its own typeface; ones not installed are left out.</summary>
+    static readonly string[] Fonts =
+    {
+        "Segoe UI", "Arial", "Calibri", "Verdana", "Tahoma", "Trebuchet MS", "Georgia", "Times New Roman",
+        "Cambria", "Consolas", "Courier New", "Segoe Print", "Segoe Script", "Comic Sans MS", "Impact",
+    };
+
+    static readonly double[] TextSizes = { 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 120, 144, 180, 240 };
+
+    void BuildFontMenu()
+    {
+        var installed = Fonts.Where(name => System.Windows.Media.Fonts.SystemFontFamilies.Any(f => f.Source == name));
+        foreach (var name in installed)
+        {
+            var item = new MenuItem { Header = name, FontFamily = new FontFamily(name), FontSize = 14, Tag = name, IsCheckable = false };
+            item.Click += (_, _) => ApplyText(t => t.Font = name, () => Surface.CurrentFont = name);
+            FontMenu.Items.Add(item);
+        }
+    }
+
+    void FontButton_Click(object sender, RoutedEventArgs e)
+    {
+        string current = Surface.ActiveText?.FontName ?? Surface.CurrentFont;
+        foreach (var item in FontMenu.Items.OfType<MenuItem>())
+            item.IsChecked = (string)item.Tag == current;
+        FontMenu.PlacementTarget = FontButton;
+        FontMenu.IsOpen = true;
+    }
+
+    /// <summary>Shows the text controls for the Text tool or a text, set to its style (or the style new text gets).</summary>
+    void ShowTextStyle()
+    {
+        var text = Surface.ActiveText;
+        bool show = text is not null || Surface.Tool == EditorTool.Text;
+        TextStylePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        WidthGroup.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        ColourLabel.Visibility = show ? Visibility.Collapsed : Visibility.Visible; // room for the font controls
+        if (!show)
+            return;
+        string font = text?.FontName ?? Surface.CurrentFont;
+        FontText.Text = font;
+        FontText.FontFamily = new FontFamily(font);
+        if (!SizeBox.IsKeyboardFocused)
+            SizeBox.Text = $"{text?.FontSize ?? Surface.CurrentTextSize:0}";
+        BoldToggle.IsChecked = text?.IsBold ?? Surface.CurrentBold;
+        ItalicToggle.IsChecked = text?.Italic ?? Surface.CurrentItalic;
+        if (text is not null)
+            SetColor(text.ColorArgb);
+    }
+
+    /// <summary>Changes the active text (if any) and the style new text gets, then goes back to typing.</summary>
+    void ApplyText(Action<TextAnnotation> change, Action setDefault)
+    {
+        setDefault();
+        Surface.ApplyTextStyle(change);
+        ShowTextStyle();
+        Surface.FocusTextEditor();
+    }
+
+    void SetTextSize(double size)
+    {
+        size = Math.Clamp(Math.Round(size), 6, 400);
+        ApplyText(t => t.Size = size, () => Surface.CurrentTextSize = size);
+    }
+
+    double CurrentTextSize => Surface.ActiveText?.FontSize ?? Surface.CurrentTextSize;
+
+    void SmallerText_Click(object sender, RoutedEventArgs e) => StepTextSize(-1);
+    void LargerText_Click(object sender, RoutedEventArgs e) => StepTextSize(+1);
+
+    /// <summary>To the next common size up or down.</summary>
+    void StepTextSize(int direction)
+    {
+        double current = CurrentTextSize;
+        double next = direction > 0
+            ? TextSizes.FirstOrDefault(s => s > current + 0.5, current + 24)
+            : TextSizes.LastOrDefault(s => s < current - 0.5, Math.Max(6, current - 2));
+        SetTextSize(next);
+    }
+
+    void SizeBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitSizeBox();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            ShowTextStyle();
+            Surface.FocusTextEditor();
+            e.Handled = true;
+        }
+    }
+
+    void SizeBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => CommitSizeBox();
+
+    void CommitSizeBox()
+    {
+        if (double.TryParse(SizeBox.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out double size) && size > 0)
+        {
+            if (Math.Abs(size - CurrentTextSize) >= 0.5)
+            {
+                SetTextSize(size);
+                return;
+            }
+        }
+        SizeBox.Text = $"{CurrentTextSize:0}";
+        Surface.FocusTextEditor();
+    }
+
+    void Bold_Click(object sender, RoutedEventArgs e) => ToggleBold();
+    void Italic_Click(object sender, RoutedEventArgs e) => ToggleItalic();
+
+    void ToggleBold()
+    {
+        bool bold = !(Surface.ActiveText?.IsBold ?? Surface.CurrentBold);
+        ApplyText(t => t.Bold = bold, () => Surface.CurrentBold = bold);
+    }
+
+    void ToggleItalic()
+    {
+        bool italic = !(Surface.ActiveText?.Italic ?? Surface.CurrentItalic);
+        ApplyText(t => t.Italic = italic, () => Surface.CurrentItalic = italic);
     }
 
     void Width_Checked(object sender, RoutedEventArgs e)
@@ -386,20 +519,26 @@ public partial class EditorWindow : Window
         }
     }
 
-    string? PromptText()
-    {
-        var prompt = new TextPromptWindow { Owner = this };
-        return prompt.ShowDialog() == true ? prompt.Text : null;
-    }
 
     // ---- keyboard ------------------------------------------------------------------------
 
     void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        // Text formatting works while typing on the picture too.
+        if (ctrl && TextStylePanel.IsVisible && e.OriginalSource != SizeBox)
+        {
+            switch (e.Key)
+            {
+                case Key.B: ToggleBold(); e.Handled = true; return;
+                case Key.I: ToggleItalic(); e.Handled = true; return;
+                case Key.OemOpenBrackets: StepTextSize(-1); e.Handled = true; return;
+                case Key.OemCloseBrackets: StepTextSize(+1); e.Handled = true; return;
+            }
+        }
         if (e.OriginalSource is TextBoxBase or ComboBox)
             return;
 
-        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         e.Handled = true;
         switch (e.Key)
         {

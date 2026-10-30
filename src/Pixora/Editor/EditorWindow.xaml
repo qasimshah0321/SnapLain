@@ -15,9 +15,9 @@
                 <Image Source="/Pixora;component/Assets/mark.png" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"
                        ToolTip="Pixora"/>
 
-                <!-- Style: colours and stroke width -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,0,8,0"/>
+                <!-- Style: colours, then stroke width, or the font controls when working on text -->
+                <StackPanel x:Name="StylePanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="ColourLabel" Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,0,8,0"/>
                     <Border x:Name="CurrentSwatch" Width="26" Height="26" CornerRadius="13" Margin="0,0,10,0"
                             BorderBrush="White" BorderThickness="2" ToolTip="Current colour"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FFE53935" Background="#FFE53935" Click="Color_Click" ToolTip="Red"/>
@@ -30,7 +30,8 @@
                     <Button Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Background="#FFFFFFFF" Click="Color_Click" ToolTip="White"/>
 
                     <Border Width="1" Height="24" Background="{StaticResource BorderBrush}" Margin="14,0"/>
-                    <TextBlock Text="WIDTH" Style="{StaticResource SectionLabel}" Margin="0,0,6,0"/>
+                    <StackPanel x:Name="WidthGroup" Orientation="Horizontal">
+                    <TextBlock Text="WIDTH" Style="{StaticResource SectionLabel}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <StackPanel x:Name="WidthPanel" Orientation="Horizontal">
                         <RadioButton Style="{StaticResource WidthToggle}" GroupName="width" Tag="2" Checked="Width_Checked" ToolTip="2 px">
                             <Border Style="{StaticResource WidthBar}" Height="2"/>
@@ -47,6 +48,41 @@
                         <RadioButton Style="{StaticResource WidthToggle}" GroupName="width" Tag="12" Checked="Width_Checked" ToolTip="12 px">
                             <Border Style="{StaticResource WidthBar}" Height="10"/>
                         </RadioButton>
+                    </StackPanel>
+                    </StackPanel>
+
+                    <!-- Text: font, size, bold, italic. Shown for the Text tool and a selected or typed text. -->
+                    <StackPanel x:Name="TextStylePanel" Orientation="Horizontal" Visibility="Collapsed">
+                        <Button x:Name="FontButton" Style="{StaticResource GhostButton}" Focusable="False" Click="FontButton_Click"
+                                Padding="9,5" ToolTip="Font" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                            <DockPanel Width="104">
+                                <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9"
+                                      Margin="6,0,0,0"/>
+                                <TextBlock x:Name="FontText" Text="Segoe UI" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="FontMenu" Placement="Bottom"/>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button Style="{StaticResource IconButton}" Focusable="False" Click="SmallerText_Click" Margin="6,0,0,0"
+                                ToolTip="Smaller text (Ctrl+[)">
+                            <TextBlock Text="A" FontSize="11" FontWeight="SemiBold"/>
+                        </Button>
+                        <TextBox x:Name="SizeBox" Width="46" TextAlignment="Center" VerticalContentAlignment="Center" Padding="2,5"
+                                 ToolTip="Text size in pixels: type a size and press Enter"
+                                 KeyDown="SizeBox_KeyDown" LostKeyboardFocus="SizeBox_LostFocus"/>
+                        <Button Style="{StaticResource IconButton}" Focusable="False" Click="LargerText_Click"
+                                ToolTip="Larger text (Ctrl+])">
+                            <TextBlock Text="A" FontSize="16" FontWeight="SemiBold"/>
+                        </Button>
+                        <ToggleButton x:Name="BoldToggle" Style="{StaticResource FormatToggle}" Click="Bold_Click" Margin="6,0,1,0"
+                                      ToolTip="Bold (Ctrl+B)">
+                            <TextBlock Text="B" FontWeight="Bold" FontSize="15"/>
+                        </ToggleButton>
+                        <ToggleButton x:Name="ItalicToggle" Style="{StaticResource FormatToggle}" Click="Italic_Click"
+                                      ToolTip="Italic (Ctrl+I)">
+                            <TextBlock Text="I" FontStyle="Italic" FontFamily="Georgia" FontSize="16"/>
+                        </ToggleButton>
                     </StackPanel>
                 </StackPanel>
 
@@ -135,7 +171,7 @@
                 BorderThickness="0,0,1,0" Padding="8,8">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="ToolsBar">
-                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Select" ToolTip="Select / move (V) · Delete removes" Checked="Tool_Checked">
+                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Select" ToolTip="Select / move (V) · double-click a text to edit it · Delete removes" Checked="Tool_Checked">
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolSelect}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Select" Margin="0,4,0,0" HorizontalAlignment="Center"/>
@@ -183,7 +219,7 @@
                             <TextBlock Text="Step" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Text" ToolTip="Text (T)" Checked="Tool_Checked">
+                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Text" ToolTip="Text (T) · click on the picture and type, or click a text to change it · Enter keeps it, Shift+Enter for a new line, Esc cancels" Checked="Tool_Checked">
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolText}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Text" Margin="0,4,0,0" HorizontalAlignment="Center"/>

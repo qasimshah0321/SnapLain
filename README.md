@@ -80,6 +80,12 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 **Editor**
 - Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H),
   Blur/pixelate (B), numbered Step (N), Text (T), Eraser (X), Crop (C). Hold Shift to snap lines to 45° or draw squares and circles.
+- Text is typed right on the picture, in its own font, size and colour: click with Text (T) and type. Click a text
+  (or double-click it with Select) to change it in place. Enter keeps it, Shift+Enter adds a line, Esc cancels;
+  clearing it removes it.
+- Text style: with the Text tool, or a text selected or being typed, the toolbar shows the **font** (each listed in its
+  own typeface), **size** (the small and large A buttons, Ctrl+[ / Ctrl+], or type a size), **Bold** (Ctrl+B) and **Italic** (Ctrl+I).
+  Changes apply as you type, and the next text you add uses the same style
 - Eraser: brush out parts of the markup (arrows, shapes, text, highlights); the screenshot itself stays intact.
   The Width setting picks the brush size; each stroke is one undo step and is kept in .pixora projects
 - 8-colour palette and stroke widths; picking a style while an object is selected restyles that object
