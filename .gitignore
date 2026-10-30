@@ -8,3 +8,6 @@ installer/msix/layout/
 installer/.tools/
 mac/packaging/Output/
 mac/packaging/.build/
+
+# The installer is published zipped (installer/*.zip)
+installer/*.exe

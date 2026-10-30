@@ -112,10 +112,12 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/Pixora-Setup-0.8.0.exe`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/Pixora-Setup-0.8.0.exe) and run it. It installs for the current user without an admin prompt
+Download [`installer/Pixora-Setup-0.8.0.zip`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/Pixora-Setup-0.8.0.zip) (about 6 MB), unzip it and run `Pixora-Setup-0.8.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
-shortcut, and can optionally add a desktop shortcut and start Pixora when you sign in. The .NET runtime is
-bundled, so nothing else needs installing. Uninstall from Settings › Apps; your captures and settings are kept.
+shortcut, and can optionally add a desktop shortcut and start Pixora when you sign in. Pixora needs the
+[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,
+setup downloads it from Microsoft (about 55 MB) and installs it, which asks for administrator approval once.
+Uninstall from Settings › Apps; your captures and settings are kept.
 
 To build the installer (needs the .NET 8 SDK and Inno Setup 6, `winget install JRSoftware.InnoSetup`):
 
