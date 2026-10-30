@@ -94,6 +94,12 @@ trim the start and end with the yellow grips, then **Export video** to save a ne
 - Eraser: brush out parts of the markup (arrows, shapes, text, highlights); the screenshot itself stays intact.
   The Width setting picks the brush size; each stroke is one undo step and is kept in .pixora projects
 - 8-colour palette and stroke widths; picking a style while an object is selected restyles that object
+- Rectangle tool styles: **shape type** (rectangle, rounded rectangle, ellipse, triangle, diamond), **outline**
+  colour or no outline, **fill** colour or no fill, **opacity** (10–100%) and **thickness**. The outline and fill
+  palettes have 16 colours, **Pick a colour from the screenshot** (an eyedropper: click anywhere on the picture,
+  with a preview swatch beside the cursor; Esc or right-click cancels) and **More colours…** for any colour. The
+  controls show and change the selected
+  shape, or set the style for the next one
 - Undo/redo (Ctrl+Z / Ctrl+Y), delete the selection (Del), zoom and fit
 - Save as an editable `.pixora` project (Ctrl+S), export PNG/JPEG/BMP (Ctrl+E), copy to clipboard (Ctrl+C)
 - Share menu: **Print** (Ctrl+P; long captures continue over several pages), **Email** (new message in the default

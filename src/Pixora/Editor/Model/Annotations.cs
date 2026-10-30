@@ -134,9 +134,66 @@ public sealed class ArrowAnnotation : LineAnnotation
     }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ShapeKind>))]
+public enum ShapeKind { Rectangle, Rounded, Ellipse, Triangle, Diamond }
+
+/// <summary>
+/// The Rect tool's shape: outline in <see cref="Annotation.ColorArgb"/> at <see cref="Annotation.StrokeWidth"/>,
+/// an optional fill, and an opacity for the whole shape. The defaults draw the plain outlined rectangle
+/// older projects hold.
+/// </summary>
 public sealed class RectangleAnnotation : TwoPointAnnotation
 {
-    public override void Render(DrawingContext dc, RenderContext ctx) => dc.DrawRectangle(null, MakePen(), GetBounds());
+    public ShapeKind Shape { get; set; }
+    /// <summary>Fill colour as 0xAARRGGBB, or null for none.</summary>
+    public uint? FillArgb { get; set; }
+    public bool Outline { get; set; } = true;
+    public double Opacity { get; set; } = 1;
+
+    public override void Render(DrawingContext dc, RenderContext ctx)
+    {
+        Brush? fill = null;
+        if (FillArgb is uint argb)
+        {
+            fill = new SolidColorBrush(ToColor(argb));
+            fill.Freeze();
+        }
+        var pen = Outline || fill is null ? MakePen() : null;
+        bool fade = Opacity < 1;
+        if (fade)
+            dc.PushOpacity(Math.Clamp(Opacity, 0, 1));
+        dc.DrawGeometry(fill, pen, MakeGeometry(Shape, GetBounds()));
+        if (fade)
+            dc.Pop();
+    }
+
+    public static Geometry MakeGeometry(ShapeKind shape, Rect r)
+    {
+        Geometry geometry = shape switch
+        {
+            ShapeKind.Rounded => new RectangleGeometry(r, Corner(r), Corner(r)),
+            ShapeKind.Ellipse => new EllipseGeometry(r),
+            ShapeKind.Triangle => Polygon(new(r.X + r.Width / 2, r.Y), r.BottomRight, r.BottomLeft),
+            ShapeKind.Diamond => Polygon(new(r.X + r.Width / 2, r.Y), new(r.Right, r.Y + r.Height / 2),
+                new(r.X + r.Width / 2, r.Bottom), new(r.X, r.Y + r.Height / 2)),
+            _ => new RectangleGeometry(r),
+        };
+        geometry.Freeze();
+        return geometry;
+    }
+
+    static double Corner(Rect r) => Math.Min(Math.Min(r.Width, r.Height) * 0.2, 32);
+
+    static Geometry Polygon(params Point[] points)
+    {
+        var geometry = new StreamGeometry();
+        using (var g = geometry.Open())
+        {
+            g.BeginFigure(points[0], isFilled: true, isClosed: true);
+            g.PolyLineTo(points[1..], isStroked: true, isSmoothJoin: true);
+        }
+        return geometry;
+    }
 }
 
 public sealed class EllipseAnnotation : TwoPointAnnotation

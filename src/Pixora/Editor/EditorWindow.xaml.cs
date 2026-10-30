@@ -64,9 +64,11 @@ public partial class EditorWindow : Window
         SelectTool(EditorTool.Arrow);
         SetColor(AnnotationCanvas.DefaultColor);
         Surface.KeepEditingWithin = StylePanel;
-        Surface.TextContextChanged += ShowTextStyle;
+        Surface.StyleContextChanged += ShowStyle;
+        Surface.ColourPickEnded += UpdateChrome;
         BuildFontMenu();
-        ShowTextStyle();
+        BuildShapeMenu();
+        ShowStyle();
         Loaded += (_, _) => FitToWindow();
         UpdateChrome();
     }
@@ -139,8 +141,9 @@ public partial class EditorWindow : Window
     {
         if (Surface is null || sender is not RadioButton { Tag: string tag })
             return;
+        Surface.CancelColourPick();
         Surface.Tool = Enum.Parse<EditorTool>(tag);
-        ShowTextStyle();
+        ShowStyle();
         Surface.Cursor = Surface.Tool switch
         {
             EditorTool.Select => Cursors.Arrow,
@@ -197,15 +200,25 @@ public partial class EditorWindow : Window
         FontMenu.IsOpen = true;
     }
 
-    /// <summary>Shows the text controls for the Text tool or a text, set to its style (or the style new text gets).</summary>
-    void ShowTextStyle()
+    /// <summary>
+    /// Shows the text controls for the Text tool or a text, the shape controls for the Rect tool or a
+    /// rectangle, or else the colours and width; each set to the selection's style or the one new marks get.
+    /// </summary>
+    void ShowStyle()
     {
         var text = Surface.ActiveText;
-        bool show = text is not null || Surface.Tool == EditorTool.Text;
-        TextStylePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        WidthGroup.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        ColourLabel.Visibility = show ? Visibility.Collapsed : Visibility.Visible; // room for the font controls
-        if (!show)
+        bool textMode = text is not null || Surface.Tool == EditorTool.Text;
+        var shape = Surface.ActiveShape;
+        bool shapeMode = !textMode && (shape is not null || Surface.Tool == EditorTool.Rectangle);
+        TextStylePanel.Visibility = textMode ? Visibility.Visible : Visibility.Collapsed;
+        WidthGroup.Visibility = textMode ? Visibility.Collapsed : Visibility.Visible;
+        ColourLabel.Visibility = textMode ? Visibility.Collapsed : Visibility.Visible; // room for the font controls
+        ColourGroup.Visibility = shapeMode ? Visibility.Collapsed : Visibility.Visible;
+        ShapeStylePanel.Visibility = shapeMode ? Visibility.Visible : Visibility.Collapsed;
+        WidthLabel.Text = shapeMode ? "THICKNESS" : "WIDTH";
+        if (shapeMode)
+            ShowShapeStyle(shape);
+        if (!textMode)
             return;
         string font = text?.FontName ?? Surface.CurrentFont;
         FontText.Text = font;
@@ -223,7 +236,7 @@ public partial class EditorWindow : Window
     {
         setDefault();
         Surface.ApplyTextStyle(change);
-        ShowTextStyle();
+        ShowStyle();
         Surface.FocusTextEditor();
     }
 
@@ -257,7 +270,7 @@ public partial class EditorWindow : Window
         }
         else if (e.Key == Key.Escape)
         {
-            ShowTextStyle();
+            ShowStyle();
             Surface.FocusTextEditor();
             e.Handled = true;
         }
@@ -294,9 +307,242 @@ public partial class EditorWindow : Window
         ApplyText(t => t.Italic = italic, () => Surface.CurrentItalic = italic);
     }
 
+    // ---- shape style (Rect tool) ---------------------------------------------------------
+
+    static readonly (string Name, uint Argb)[] Palette =
+    {
+        ("Red", 0xFFE53935), ("Orange", 0xFFFB8C00), ("Yellow", 0xFFFDD835), ("Green", 0xFF43A047),
+        ("Blue", 0xFF1E88E5), ("Purple", 0xFF8E24AA), ("Black", 0xFF212121), ("White", 0xFFFFFFFF),
+        ("Pink", 0xFFF48FB1), ("Peach", 0xFFFFCC80), ("Light yellow", 0xFFFFF59D), ("Light green", 0xFFA5D6A7),
+        ("Light blue", 0xFF90CAF9), ("Lavender", 0xFFCE93D8), ("Grey", 0xFF9E9E9E), ("Light grey", 0xFFE0E0E0),
+    };
+
+    static string ShapeName(ShapeKind kind) => kind switch
+    {
+        ShapeKind.Rounded => "Rounded rectangle",
+        _ => kind.ToString(),
+    };
+
+    // At icon size the drawn corner would be too small to tell the rounded rectangle apart.
+    static Geometry ShapeGeometry(ShapeKind kind) => kind == ShapeKind.Rounded
+        ? new RectangleGeometry(new Rect(3, 5, 18, 14), 5, 5)
+        : RectangleAnnotation.MakeGeometry(kind, new Rect(3, 5, 18, 14));
+
+    // Set while the controls are being made to show a selection, so they don't apply it back.
+    bool _syncingStyle;
+    // An opacity drag is one undo step: only its first change takes a checkpoint.
+    bool _opacityCheckpointed;
+    // "More colours…" remembers the custom colours between uses, as the Windows dialog shows them.
+    int[] _customColours = Array.Empty<int>();
+
+    void BuildShapeMenu()
+    {
+        foreach (var kind in Enum.GetValues<ShapeKind>())
+        {
+            var item = new MenuItem { Header = ShapeName(kind), Tag = kind };
+            var icon = new System.Windows.Shapes.Path { Style = (Style)FindResource("Icon"), Data = ShapeGeometry(kind), Width = 16, Height = 16 };
+            icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
+            item.Icon = icon;
+            item.Click += (_, _) => ApplyShape(s => s.Shape = kind, () => Surface.CurrentShape = kind);
+            ShapeMenu.Items.Add(item);
+        }
+    }
+
+    /// <summary>Sets the shape controls to the selected rectangle, or to what new rectangles get.</summary>
+    void ShowShapeStyle(RectangleAnnotation? shape)
+    {
+        if (shape is not null)
+        {
+            SetColor(shape.ColorArgb);
+            ShowWidth(shape.StrokeWidth);
+        }
+        var kind = shape?.Shape ?? Surface.CurrentShape;
+        uint? fill = shape is null ? Surface.CurrentFill : shape.FillArgb;
+        bool outline = shape?.Outline ?? Surface.CurrentOutline;
+        double opacity = shape?.Opacity ?? Surface.CurrentOpacity;
+
+        ShapeIcon.Data = ShapeGeometry(kind);
+        ShapeButton.ToolTip = $"Shape: {ShapeName(kind)}";
+        OutlineSwatch.BorderBrush = outline ? new SolidColorBrush(Annotation.ToColor(Surface.CurrentColor)) : FillSwatch.BorderBrush;
+        OutlineSwatch.BorderThickness = new Thickness(outline ? 4 : 1);
+        NoOutlineMark.Visibility = outline ? Visibility.Collapsed : Visibility.Visible;
+        FillSwatch.Background = fill is uint f ? new SolidColorBrush(Annotation.ToColor(f)) : Brushes.Transparent;
+        NoFillMark.Visibility = fill is null ? Visibility.Visible : Visibility.Collapsed;
+        OpacityText.Text = $"{opacity * 100:0}%";
+    }
+
+    /// <summary>Changes the selected rectangle (if any) and what new rectangles get.</summary>
+    void ApplyShape(Action<RectangleAnnotation> change, Action setDefault, bool checkpoint = true)
+    {
+        setDefault();
+        Surface.ApplyShapeStyle(change, checkpoint);
+        ShowStyle();
+    }
+
+    void ShapeButton_Click(object sender, RoutedEventArgs e)
+    {
+        var current = Surface.ActiveShape?.Shape ?? Surface.CurrentShape;
+        foreach (var item in ShapeMenu.Items.OfType<MenuItem>())
+            item.IsChecked = (ShapeKind)item.Tag == current;
+        ShapeMenu.PlacementTarget = ShapeButton;
+        ShapeMenu.IsOpen = true;
+    }
+
+    void OutlineButton_Click(object sender, RoutedEventArgs e) => ShowColourPopup(OutlineButton, fill: false);
+    void FillButton_Click(object sender, RoutedEventArgs e) => ShowColourPopup(FillButton, fill: true);
+
+    /// <summary>The palette for the outline or fill: colours, "No outline"/"No fill", and "More colours…".</summary>
+    void ShowColourPopup(FrameworkElement target, bool fill)
+    {
+        var shape = Surface.ActiveShape;
+        bool hasFill = (shape is null ? Surface.CurrentFill : shape.FillArgb) is not null;
+        bool hasOutline = shape?.Outline ?? Surface.CurrentOutline;
+        uint current = fill ? (shape is null ? Surface.CurrentFill : shape.FillArgb) ?? 0xFFFFFFFF : Surface.CurrentColor;
+
+        var swatches = new UniformGrid { Columns = 8 };
+        foreach (var (name, argb) in Palette)
+        {
+            var swatch = new Button
+            {
+                Style = (Style)FindResource("Swatch"), Margin = new Thickness(4),
+                Background = new SolidColorBrush(Annotation.ToColor(argb)), ToolTip = name,
+            };
+            swatch.Click += (_, _) => PickShapeColour(fill, argb);
+            swatches.Children.Add(swatch);
+        }
+
+        // A shape keeps at least one of its outline and fill.
+        var none = PopupButton(fill ? "No fill" : "No outline", () => PickShapeColour(fill, null));
+        none.IsEnabled = fill ? hasOutline : hasFill;
+        if (!none.IsEnabled)
+            none.ToolTip = fill ? "Turn the outline on first: a shape needs an outline or a fill" : "Pick a fill first: a shape needs an outline or a fill";
+        ToolTipService.SetShowOnDisabled(none, true);
+        var more = PopupButton("More colours…", () =>
+        {
+            if (PickCustomColour(current) is uint custom)
+                PickShapeColour(fill, custom);
+        });
+
+        var dropper = new StackPanel { Orientation = Orientation.Horizontal };
+        dropper.Children.Add(new System.Windows.Shapes.Path { Style = (Style)FindResource("Icon"), Data = EyedropperIcon, Width = 16, Height = 16 });
+        dropper.Children.Add(new TextBlock { Text = "Pick a colour from the screenshot", Margin = new Thickness(8, 0, 0, 0) });
+        var pick = PopupButton(dropper, () => StartColourPick(fill));
+        pick.HorizontalAlignment = HorizontalAlignment.Stretch;
+        pick.HorizontalContentAlignment = HorizontalAlignment.Left;
+        pick.ToolTip = "Then click anywhere on the picture · Esc or right-click cancels";
+
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = fill ? "FILL" : "OUTLINE", Style = (Style)FindResource("SectionLabel"), Margin = new Thickness(4, 0, 0, 6) });
+        panel.Children.Add(pick);
+        panel.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("BorderBrush"), Margin = new Thickness(4, 4, 4, 6) });
+        panel.Children.Add(swatches);
+        var actions = new DockPanel { Margin = new Thickness(0, 6, 0, 0), LastChildFill = false };
+        actions.Children.Add(none);
+        DockPanel.SetDock(more, Dock.Right);
+        actions.Children.Add(more);
+        panel.Children.Add(actions);
+
+        ColourPopup.Child = new Border
+        {
+            Background = (Brush)FindResource("SurfaceBrush"), BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10),
+            Margin = new Thickness(0, 4, 0, 0), Child = panel,
+        };
+        ColourPopup.PlacementTarget = target;
+        ColourPopup.IsOpen = true;
+    }
+
+    static readonly Geometry EyedropperIcon = Geometry.Parse(
+        "M4,20 L4.8,16.4 L13.5,7.7 L16.3,10.5 L7.6,19.2 Z M11.8,6 L18,12.2 M15,9 L18.8,5.2 A2,2 0 0 0 16,2.4 L12.2,6.2");
+
+    /// <summary>The next click on the picture takes the screenshot's colour for the outline or fill.</summary>
+    void StartColourPick(bool fill)
+    {
+        Surface.BeginColourPick(argb => PickShapeColour(fill, argb));
+        StatusText.Text = $"Click the picture to pick the {(fill ? "fill" : "outline")} colour   ·   Esc or right-click cancels";
+    }
+
+    Button PopupButton(object content, Action click)
+    {
+        var button = new Button { Style = (Style)FindResource("GhostButton"), Content = content, Padding = new Thickness(6, 4, 6, 4) };
+        button.Click += (_, _) =>
+        {
+            ColourPopup.IsOpen = false;
+            click();
+        };
+        return button;
+    }
+
+    void PickShapeColour(bool fill, uint? argb)
+    {
+        ColourPopup.IsOpen = false;
+        if (fill)
+            ApplyShape(s => s.FillArgb = argb, () => Surface.CurrentFill = argb);
+        else if (argb is uint colour)
+        {
+            SetColor(colour);
+            ApplyShape(s => { s.ColorArgb = colour; s.Outline = true; }, () => Surface.CurrentOutline = true);
+        }
+        else
+            ApplyShape(s => s.Outline = false, () => Surface.CurrentOutline = false);
+    }
+
+    /// <summary>The Windows colour dialog, opened at <paramref name="argb"/>; null if cancelled.</summary>
+    uint? PickCustomColour(uint argb)
+    {
+        using var dialog = new System.Windows.Forms.ColorDialog
+        {
+            FullOpen = true, AnyColor = true, CustomColors = _customColours,
+            Color = System.Drawing.Color.FromArgb((int)(argb | 0xFF000000)),
+        };
+        var owner = new System.Windows.Forms.NativeWindow();
+        owner.AssignHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        try
+        {
+            if (dialog.ShowDialog(owner) != System.Windows.Forms.DialogResult.OK)
+                return null;
+        }
+        finally
+        {
+            owner.ReleaseHandle();
+        }
+        _customColours = dialog.CustomColors;
+        return (uint)dialog.Color.ToArgb() | 0xFF000000;
+    }
+
+    void OpacityButton_Click(object sender, RoutedEventArgs e)
+    {
+        _syncingStyle = true;
+        OpacitySlider.Value = (Surface.ActiveShape?.Opacity ?? Surface.CurrentOpacity) * 100;
+        _syncingStyle = false;
+        _opacityCheckpointed = false;
+        OpacityPopup.IsOpen = true;
+    }
+
+    void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (Surface is null || _syncingStyle)
+            return;
+        double opacity = e.NewValue / 100;
+        ApplyShape(s => s.Opacity = opacity, () => Surface.CurrentOpacity = opacity, checkpoint: !_opacityCheckpointed);
+        _opacityCheckpointed = true;
+    }
+
+    void OpacityPopup_Closed(object? sender, EventArgs e) => _opacityCheckpointed = false;
+
+    /// <summary>Checks the width button for <paramref name="width"/> without applying it.</summary>
+    void ShowWidth(double width)
+    {
+        Surface.CurrentWidth = width;
+        _syncingStyle = true;
+        foreach (var radio in WidthPanel.Children.OfType<RadioButton>())
+            radio.IsChecked = double.Parse((string)radio.Tag) == width;
+        _syncingStyle = false;
+    }
+
     void Width_Checked(object sender, RoutedEventArgs e)
     {
-        if (Surface is null || sender is not RadioButton { Tag: string text })
+        if (Surface is null || _syncingStyle || sender is not RadioButton { Tag: string text })
             return;
         Surface.CurrentWidth = double.Parse(text);
         Surface.ApplyStyleToSelected();
@@ -525,6 +771,12 @@ public partial class EditorWindow : Window
     void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (e.Key == Key.Escape && Surface.IsPickingColour)
+        {
+            Surface.CancelColourPick();
+            e.Handled = true;
+            return;
+        }
         // Text formatting works while typing on the picture too.
         if (ctrl && TextStylePanel.IsVisible && e.OriginalSource != SizeBox)
         {

@@ -29,6 +29,12 @@ public sealed class AnnotationCanvas : FrameworkElement
     bool _moving, _moved;
     Rect? _cropRect;
 
+    // Colour picking: the next click reports the screenshot's colour there, read from these pixels.
+    Action<uint>? _pickColour;
+    byte[]? _pickPixels;
+    int _pickWidth, _pickHeight;
+    Cursor? _cursorBeforePick;
+
     // Text being typed on the picture: the box sits exactly where the text is drawn.
     TextBox? _editor;
     TextAnnotation? _editing;
@@ -67,6 +73,12 @@ public sealed class AnnotationCanvas : FrameworkElement
     public bool CurrentBold { get; set; } = true;
     public bool CurrentItalic { get; set; }
 
+    // The same for new rectangles; the outline is CurrentColor at CurrentWidth.
+    public ShapeKind CurrentShape { get; set; }
+    public uint? CurrentFill { get; set; }
+    public bool CurrentOutline { get; set; } = true;
+    public double CurrentOpacity { get; set; } = 1;
+
     Annotation? _selected;
     public Annotation? Selected
     {
@@ -76,15 +88,18 @@ public sealed class AnnotationCanvas : FrameworkElement
             if (_selected == value)
                 return;
             _selected = value;
-            TextContextChanged?.Invoke();
+            StyleContextChanged?.Invoke();
         }
     }
 
     /// <summary>The text being typed or selected, whose style the text controls show and change.</summary>
     public TextAnnotation? ActiveText => _editing ?? Selected as TextAnnotation;
 
-    /// <summary>Raised when <see cref="ActiveText"/> may have changed.</summary>
-    public event Action? TextContextChanged;
+    /// <summary>The selected rectangle, whose shape controls show and change.</summary>
+    public RectangleAnnotation? ActiveShape => Selected as RectangleAnnotation;
+
+    /// <summary>Raised when <see cref="ActiveText"/> or <see cref="ActiveShape"/> may have changed.</summary>
+    public event Action? StyleContextChanged;
 
     /// <summary>Focus moving into this element (the style controls) doesn't end typing.</summary>
     public FrameworkElement? KeepEditingWithin { get; set; }
@@ -106,11 +121,81 @@ public sealed class AnnotationCanvas : FrameworkElement
         }
     }
 
+    /// <summary>
+    /// Changes the selected rectangle. <paramref name="checkpoint"/> false folds the change into the
+    /// previous undo step, for a slider being dragged.
+    /// </summary>
+    public void ApplyShapeStyle(Action<RectangleAnnotation> change, bool checkpoint = true)
+    {
+        if (ActiveShape is not { } shape)
+            return;
+        if (checkpoint)
+            BeforeChange?.Invoke();
+        change(shape);
+        NotifyChanged();
+    }
+
     /// <summary>Returns the keyboard to the text being typed, after using a style control.</summary>
     public void FocusTextEditor() => _editor?.Focus();
 
+    public bool IsPickingColour => _pickColour is not null;
+
+    /// <summary>Raised when colour picking ends, by a click or by cancelling.</summary>
+    public event Action? ColourPickEnded;
+
+    /// <summary>
+    /// Waits for a click on the picture and passes the screenshot's colour there (annotations aside)
+    /// to <paramref name="picked"/>. The selection is kept, so the colour can go to the selected shape.
+    /// </summary>
+    public void BeginColourPick(Action<uint> picked)
+    {
+        if (_document is null)
+            return;
+        var source = new System.Windows.Media.Imaging.FormatConvertedBitmap(_document.BaseImage, PixelFormats.Bgra32, null, 0);
+        _pickWidth = source.PixelWidth;
+        _pickHeight = source.PixelHeight;
+        _pickPixels = new byte[_pickWidth * _pickHeight * 4];
+        source.CopyPixels(_pickPixels, _pickWidth * 4, 0);
+        if (_pickColour is null)
+            _cursorBeforePick = Cursor;
+        _pickColour = picked;
+        Cursor = Cursors.Cross;
+        Focus();
+        InvalidateVisual();
+    }
+
+    public void CancelColourPick()
+    {
+        if (IsPickingColour)
+            EndColourPick(null);
+    }
+
+    void EndColourPick(uint? colour)
+    {
+        var picked = _pickColour;
+        _pickColour = null;
+        _pickPixels = null;
+        Cursor = _cursorBeforePick;
+        InvalidateVisual();
+        ColourPickEnded?.Invoke();
+        if (colour is uint c)
+            picked?.Invoke(c);
+    }
+
+    /// <summary>The opaque screenshot colour under <paramref name="p"/> while picking.</summary>
+    uint? ColourAt(Point p)
+    {
+        if (_pickPixels is null || _pickWidth == 0 || _pickHeight == 0)
+            return null;
+        int x = Math.Clamp((int)Math.Floor(p.X), 0, _pickWidth - 1);
+        int y = Math.Clamp((int)Math.Floor(p.Y), 0, _pickHeight - 1);
+        int i = (y * _pickWidth + x) * 4;
+        return 0xFF000000 | (uint)_pickPixels[i + 2] << 16 | (uint)_pickPixels[i + 1] << 8 | _pickPixels[i];
+    }
+
     public void Refresh()
     {
+        CancelColourPick(); // the picture may have changed (undo, crop)
         DropEditor(); // the document was replaced (undo, crop): the text being typed belonged to the old one
         Selected = null;
         InvalidateMeasure();
@@ -195,6 +280,17 @@ public sealed class AnnotationCanvas : FrameworkElement
             dc.DrawRectangle(null, SelectionPen, bounds);
         }
 
+        // The colour a click would pick, in a swatch beside the cursor, kept the same size at any zoom.
+        if (IsPickingColour && _hover is Point at && ColourAt(at) is uint under)
+        {
+            double scale = LayoutTransform.Value.M11 is > 0 and var s ? s : 1;
+            var centre = at + new Vector(22, 22) / scale;
+            double radius = 13 / scale;
+            dc.DrawEllipse(Freeze(new SolidColorBrush(Annotation.ToColor(under))), null, centre, radius, radius);
+            dc.DrawEllipse(null, new Pen(Brushes.White, 2.5 / scale), centre, radius, radius);
+            dc.DrawEllipse(null, new Pen(EraserRingOuter.Brush, 1 / scale), centre, radius + 1.6 / scale, radius + 1.6 / scale);
+        }
+
         if (_cropRect is Rect crop)
         {
             var full = new Rect(0, 0, _document.PixelWidth, _document.PixelHeight);
@@ -209,6 +305,12 @@ public sealed class AnnotationCanvas : FrameworkElement
         base.OnMouseLeftButtonDown(e);
         if (_document is null)
             return;
+        if (IsPickingColour)
+        {
+            EndColourPick(ColourAt(Clamp(e.GetPosition(this))));
+            e.Handled = true;
+            return;
+        }
         if (_editor is not null)
         {
             // A click outside the text being typed finishes it, and does nothing else.
@@ -272,6 +374,13 @@ public sealed class AnnotationCanvas : FrameworkElement
                 if (_creating is not HighlightAnnotation || CurrentColor != DefaultColor)
                     _creating.ColorArgb = CurrentColor;
                 _creating.StrokeWidth = CurrentWidth;
+                if (_creating is RectangleAnnotation shape)
+                {
+                    shape.Shape = CurrentShape;
+                    shape.FillArgb = CurrentFill;
+                    shape.Outline = CurrentOutline;
+                    shape.Opacity = CurrentOpacity;
+                }
                 _creating.Start = _creating.End = _down;
                 CaptureMouse();
                 break;
@@ -281,7 +390,7 @@ public sealed class AnnotationCanvas : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (Tool == EditorTool.Eraser)
+        if (Tool == EditorTool.Eraser || IsPickingColour)
         {
             _hover = e.GetPosition(this);
             InvalidateVisual();
@@ -314,6 +423,16 @@ public sealed class AnnotationCanvas : FrameworkElement
             _erasing.AddPoint(p);
         }
         InvalidateVisual();
+    }
+
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonDown(e);
+        if (IsPickingColour)
+        {
+            CancelColourPick();
+            e.Handled = true;
+        }
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -414,7 +533,7 @@ public sealed class AnnotationCanvas : FrameworkElement
                 EndTextEdit(commit: true);
         };
         AddVisualChild(_editor);
-        TextContextChanged?.Invoke();
+        StyleContextChanged?.Invoke();
         InvalidateMeasure();
         InvalidateVisual();
         var editor = _editor;
@@ -528,7 +647,7 @@ public sealed class AnnotationCanvas : FrameworkElement
             _editingBefore = null;
             InvalidateMeasure();
             InvalidateVisual();
-            TextContextChanged?.Invoke();
+            StyleContextChanged?.Invoke();
         }
     }
 
@@ -542,7 +661,7 @@ public sealed class AnnotationCanvas : FrameworkElement
         _editing = null;
         _editingBefore = null;
         RemoveVisualChild(editor);
-        TextContextChanged?.Invoke();
+        StyleContextChanged?.Invoke();
     }
 
     /// <summary>The box's corner, so its text lines up with where the annotation draws it.</summary>
