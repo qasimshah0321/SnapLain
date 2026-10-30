@@ -45,6 +45,10 @@
         <GradientStop Color="#FFF472B6" Offset="0"/>
         <GradientStop Color="#FFE11D48" Offset="1"/>
     </LinearGradientBrush>
+    <LinearGradientBrush x:Key="RecordGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFA78BFA" Offset="0"/>
+        <GradientStop Color="#FF6D28D9" Offset="1"/>
+    </LinearGradientBrush>
 
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
 
@@ -53,6 +57,12 @@
     <StreamGeometry x:Key="IconScroll">M6,9 V3 H18 V9 M6,15 V21 H18 V15 M12,7 V16 M8.5,12.5 L12,16 L15.5,12.5</StreamGeometry>
     <StreamGeometry x:Key="IconFullscreen">M2,4 H22 V17 H2 Z M8,21 H16 M12,17 V21</StreamGeometry>
     <StreamGeometry x:Key="IconTimer">M12,22 A8,8 0 1 1 12,6 A8,8 0 1 1 12,22 Z M12,10 V14 L14.5,16 M9.5,2 H14.5 M12,2 V6</StreamGeometry>
+    <StreamGeometry x:Key="IconRecord">M2,6 H15 V18 H2 Z M15,10.5 L22,7 V17 L15,13.5</StreamGeometry>
+    <StreamGeometry x:Key="IconPause">M8,5 V19 M16,5 V19</StreamGeometry>
+    <StreamGeometry x:Key="IconStop">M6,6 H18 V18 H6 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconPlay">M7,4 L19,12 L7,20 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconMic">M12,2.5 A3,3 0 0 1 15,5.5 V11.5 A3,3 0 0 1 9,11.5 V5.5 A3,3 0 0 1 12,2.5 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21.5 M8.5,21.5 H15.5</StreamGeometry>
+    <StreamGeometry x:Key="IconSpeaker">M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9.5 A3.5,3.5 0 0 1 16,14.5 M18.5,6.5 A7.5,7.5 0 0 1 18.5,17.5</StreamGeometry>
     <StreamGeometry x:Key="IconFolder">M2,5 H9 L11,8 H22 V20 H2 Z</StreamGeometry>
     <StreamGeometry x:Key="IconImage">M3,4 H21 V20 H3 Z M3,16 L8,11 L13,16 L16,13 L21,18 M14.5,8.5 A1.5,1.5 0 1 1 17.5,8.5 A1.5,1.5 0 1 1 14.5,8.5 Z</StreamGeometry>
     <StreamGeometry x:Key="IconSave">M3,3 H16 L21,8 V21 H3 Z M7,3 V8 H15 V3 M7,21 V14 H17 V21</StreamGeometry>
@@ -168,6 +178,39 @@
         <Setter Property="Width" Value="32"/>
         <Setter Property="Height" Value="32"/>
         <Setter Property="Padding" Value="0"/>
+    </Style>
+
+    <!-- On/off option shown as a pill, e.g. Microphone on the recording bar: tinted with the accent when on. -->
+    <Style x:Key="OptionToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{StaticResource FaintBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource Surface2Brush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource SkyBrush}"/>
+                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Large launcher tile on the main window. -->

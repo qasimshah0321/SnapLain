@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Pixora.Capture;
+using Pixora.Capture.Recording;
 using Pixora.Editor;
 using Pixora.Editor.Model;
 using Pixora.IO;
@@ -19,7 +21,13 @@ using static Pixora.Native.NativeMethods;
 namespace Pixora;
 
 /// <summary>One row of the capture history.</summary>
-public sealed record CaptureItem(string Path, string Name, string Detail, ImageSource? Thumbnail);
+public sealed record CaptureItem(string Path, string Name, string Detail, ImageSource? Thumbnail)
+{
+    public bool IsVideo => CaptureLibrary.IsVideo(Path);
+
+    // Screen readers name list rows by ToString; the record default would print every member, thumbnail included.
+    public override string ToString() => $"{Name}, {Detail}";
+}
 
 public partial class MainWindow : Window
 {
@@ -29,9 +37,10 @@ public partial class MainWindow : Window
     const int ThumbWidth = 208, ThumbHeight = 128; // 2× the list's 104×64 tile, for high-DPI screens
 
     // Thumbnails keyed by path and write time, so refreshing the list only decodes new files.
-    readonly Dictionary<(string, DateTime), (ImageSource? Thumb, int Width, int Height)> _thumbs = new();
+    readonly Dictionary<(string, DateTime), (ImageSource? Thumb, int Width, int Height, TimeSpan? Length)> _thumbs = new();
     IntPtr _hwnd;
     TrayIcon? _tray;
+    ScreenRecorder? _recorder;
     bool _busy;
     bool _exiting;
     int _refreshVersion;
@@ -96,6 +105,8 @@ public partial class MainWindow : Window
         {
             if (SettingsPage.IsRecording && IsActive)
                 SettingsPage.OnActiveHotkeyPressed();
+            else if (_recorder is not null)
+                _recorder.Stop(); // while recording, the capture shortcut ends the recording
             else
                 CaptureRegion();
             handled = true;
@@ -153,6 +164,7 @@ public partial class MainWindow : Window
     /// <summary>Quits Pixora: closes the editors (each keeps its capture), then the window and tray icon.</summary>
     public void ExitApplication()
     {
+        FinishRecording();
         foreach (var window in Application.Current.Windows.OfType<Window>().Where(w => w != this).ToList())
             window.Close();
         if (Application.Current.Windows.OfType<Window>().Any(w => w != this))
@@ -171,6 +183,7 @@ public partial class MainWindow : Window
     /// <summary>Windows is signing out: keep what is open in capture editors and let the window close.</summary>
     public void PrepareForSessionEnd()
     {
+        FinishRecording();
         foreach (var editor in CaptureEditors())
             editor.AutoSave();
         _exiting = true;
@@ -257,6 +270,128 @@ public partial class MainWindow : Window
     static List<EditorWindow> CaptureEditors() =>
         Application.Current.Windows.OfType<EditorWindow>().Where(w => w.IsCapture).ToList();
 
+    // ---- screen recording ----------------------------------------------------------------------
+
+    public bool IsRecording => _recorder is not null;
+
+    /// <summary>Starts a recording, or stops the one running.</summary>
+    public void RecordScreen()
+    {
+        if (_recorder is not null)
+            _recorder.Stop();
+        else
+            _ = RunRecording();
+    }
+
+    void Record_Click(object sender, RoutedEventArgs e) => RecordScreen();
+
+    /// <summary>
+    /// Pick an area, count down, record until Stop, then save the MP4 to the screenshot folder. Pixora's
+    /// window stays out of the way meanwhile; the toolbar and outline are left out of the video.
+    /// </summary>
+    async Task RunRecording()
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        bool wasVisible = IsVisible;
+        Hide();
+        RecordingHud? hud = null;
+        RecordingFrame? frame = null;
+        try
+        {
+            if (await CaptureService.PickAreaToRecordAsync() is not RecordingRequest request)
+                return;
+            var area = request.Area;
+            if (area.Width < 16 || area.Height < 16)
+            {
+                MessageBox.Show("Pick an area at least 16 × 16 pixels to record.", "Pixora", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            frame = new RecordingFrame(area);
+            frame.Show();
+            hud = new RecordingHud(area, request.Microphone, request.SystemSound);
+            hud.Show();
+            if (!await hud.CountdownAsync(3))
+                return;
+
+            string path = CaptureLibrary.NewPath(DateTime.Now, ".mp4");
+            Directory.CreateDirectory(CaptureLibrary.Folder);
+            CaptureLibrary.DeleteUnfinishedRecordings();
+            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound);
+            hud.StopRequested += recorder.Stop;
+            hud.PauseChanged += paused => recorder.IsPaused = paused;
+            _recorder = recorder;
+            _tray?.SetRecording(true);
+
+            var ticker = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            ticker.Tick += (_, _) => hud.Elapsed = recorder.Elapsed;
+            ticker.Start();
+            try
+            {
+                recorder.Start();
+                var problems = await recorder.Started;
+                if (problems.Count > 0)
+                {
+                    // Recording goes on without that sound; say so now rather than when the video turns out silent.
+                    hud.ShowSources(request.Microphone && !problems.Any(p => p.Contains("microphone")),
+                        request.SystemSound && !problems.Any(p => p.Contains("system sound")));
+                    Notify("Recording without some sound", string.Join("\n", problems));
+                }
+                await Task.WhenAny(recorder.Completion, WhenStopped(hud, recorder));
+                hud.ShowSaving();
+                var length = await recorder.Completion;
+                CaptureLibrary.NotifyChanged();
+                Notify("Recording saved", $"{Path.GetFileName(path)}  ·  {FormatDuration(length)}. Click to open Pixora.");
+            }
+            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or OutOfMemoryException)
+            {
+                MessageBox.Show($"The recording failed and couldn't be saved:\n{ex.Message}", "Pixora", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                ticker.Stop();
+            }
+        }
+        finally
+        {
+            _recorder = null;
+            _tray?.SetRecording(false);
+            hud?.Close();
+            frame?.Close();
+            if (wasVisible)
+                Show();
+            _busy = false;
+        }
+    }
+
+    /// <summary>Completes once Stop is pressed (on the toolbar, in the tray menu, or with the capture shortcut).</summary>
+    static async Task WhenStopped(RecordingHud hud, ScreenRecorder recorder)
+    {
+        while (!hud.StopPressed && !recorder.IsStopping)
+            await Task.Delay(100);
+    }
+
+    /// <summary>Exiting or signing out mid-recording: stop and wait for the file to be completed.</summary>
+    void FinishRecording()
+    {
+        if (_recorder is not { } recorder)
+            return;
+        recorder.Stop();
+        try
+        {
+            recorder.Completion.Wait(TimeSpan.FromSeconds(15));
+        }
+        catch (AggregateException)
+        {
+            // Nothing more can be saved; the partial file was removed.
+        }
+    }
+
+    static string FormatDuration(TimeSpan time) =>
+        time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
+
     // ---- capture history -------------------------------------------------------------------
 
     async Task RefreshCapturesAsync()
@@ -282,20 +417,40 @@ public partial class MainWindow : Window
     {
         var file = new FileInfo(entry.Path);
         var key = (entry.Path, file.LastWriteTimeUtc);
-        (ImageSource? Thumb, int Width, int Height) info;
+        (ImageSource? Thumb, int Width, int Height, TimeSpan? Length) info;
         lock (_thumbs)
         {
             if (!_thumbs.TryGetValue(key, out info))
-                _thumbs[key] = info = LoadThumbnail(entry.Path);
+                _thumbs[key] = info = CaptureLibrary.IsVideo(entry.Path) ? LoadVideoThumbnail(entry.Path) : LoadThumbnail(entry.Path);
         }
 
         string size = info.Width > 0 ? $"{info.Width} × {info.Height}  ·  " : "";
-        string detail = $"{FriendlyTime(entry.TakenAt)}  ·  {size}{FormatBytes(file.Exists ? file.Length : 0)}";
+        string length = info.Length is TimeSpan t ? $"{FormatDuration(t)}  ·  " : "";
+        string detail = $"{FriendlyTime(entry.TakenAt)}  ·  {size}{length}{FormatBytes(file.Exists ? file.Length : 0)}";
         return new CaptureItem(entry.Path, entry.Name, detail, info.Thumb);
     }
 
+    /// <summary>The Windows thumbnail of a recording (a frame from it), with its size and length.</summary>
+    static (ImageSource?, int, int, TimeSpan?) LoadVideoThumbnail(string path)
+    {
+        try
+        {
+            var file = Windows.Storage.StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult();
+            var video = file.Properties.GetVideoPropertiesAsync().AsTask().GetAwaiter().GetResult();
+            using var thumbnail = file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, ThumbWidth,
+                Windows.Storage.FileProperties.ThumbnailOptions.ResizeThumbnail).AsTask().GetAwaiter().GetResult();
+            using var stream = thumbnail.AsStreamForRead();
+            var frame = BitmapFrame.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+            return (Detach(frame), (int)video.Width, (int)video.Height, video.Duration);
+        }
+        catch (Exception ex) when (ex is IOException or COMException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
+        {
+            return (null, 0, 0, null);
+        }
+    }
+
     /// <summary>Decodes a small copy of the image's top-left area, detached from the full-size bitmap.</summary>
-    static (ImageSource?, int, int) LoadThumbnail(string path)
+    static (ImageSource?, int, int, TimeSpan?) LoadThumbnail(string path)
     {
         try
         {
@@ -313,18 +468,27 @@ public partial class MainWindow : Window
 
             // Tall captures (scrolling) would keep a long strip in memory; keep only what the tile shows.
             var visible = new Int32Rect(0, 0, scaled.PixelWidth, Math.Min(scaled.PixelHeight, ThumbHeight * 2));
-            var cropped = new FormatConvertedBitmap(new CroppedBitmap(scaled, visible), PixelFormats.Bgra32, null, 0);
-            int stride = visible.Width * 4;
-            var pixels = new byte[stride * visible.Height];
-            cropped.CopyPixels(pixels, stride, 0);
-            var thumb = BitmapSource.Create(visible.Width, visible.Height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
-            thumb.Freeze();
-            return (thumb, width, height);
+            return (Detach(new CroppedBitmap(scaled, visible)), width, height, null);
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or FileFormatException)
         {
-            return (null, 0, 0);
+            return (null, 0, 0, null);
         }
+    }
+
+    /// <summary>
+    /// A frozen copy of just the pixels. Thumbnails are decoded on a worker thread; a decoded frame keeps its
+    /// decoder, which belongs to that thread and throws if the UI thread touches it.
+    /// </summary>
+    static BitmapSource Detach(BitmapSource source)
+    {
+        var bgra = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        int stride = bgra.PixelWidth * 4;
+        var pixels = new byte[stride * bgra.PixelHeight];
+        bgra.CopyPixels(pixels, stride, 0);
+        var copy = BitmapSource.Create(bgra.PixelWidth, bgra.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+        copy.Freeze();
+        return copy;
     }
 
     static string FriendlyTime(DateTime time)
@@ -341,25 +505,49 @@ public partial class MainWindow : Window
     void CaptureList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if ((e.OriginalSource as DependencyObject)?.FindAncestor<ListBoxItem>() is { DataContext: CaptureItem item })
-            EditorWindow.OpenFile(item.Path, this);
+            OpenItem(item);
     }
 
     void CaptureList_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && CaptureList.SelectedItem is CaptureItem item)
-            EditorWindow.OpenFile(item.Path, this);
+            OpenItem(item);
     }
 
     void EditItem_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is CaptureItem item)
+            OpenItem(item);
+    }
+
+    /// <summary>Images open in the editor; recordings play in the default video app.</summary>
+    void OpenItem(CaptureItem item)
+    {
+        if (!item.IsVideo)
+        {
             EditorWindow.OpenFile(item.Path, this);
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true });
+        }
+        catch (Win32Exception ex)
+        {
+            MessageBox.Show(this, $"Couldn't play {item.Name}:\n{ex.Message}", "Pixora", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     void CopyItem_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not CaptureItem item)
             return;
+        if (item.IsVideo)
+        {
+            // As a file, the way Explorer copies it, so it pastes into chats, mail and folders.
+            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path });
+            return;
+        }
         try
         {
             var image = new BitmapImage();

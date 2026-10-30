@@ -12,6 +12,12 @@ public sealed class AppSettings
 
     public Hotkey CaptureHotkey { get; set; } = Hotkey.Default;
 
+    /// <summary>Screen recordings include the microphone (your voice); chosen on the recording bar.</summary>
+    public bool RecordMicrophone { get; set; } = true;
+
+    /// <summary>Screen recordings include what the computer plays; chosen on the recording bar.</summary>
+    public bool RecordSystemSound { get; set; } = true;
+
     /// <summary>Whether the "still running in the notification area" hint has been shown once.</summary>
     public bool TrayHintShown { get; set; }
 

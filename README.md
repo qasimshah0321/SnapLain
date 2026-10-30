@@ -1,12 +1,12 @@
 # Pixora
 
-A small Windows screen-capture and annotation tool (C# / WPF / .NET 8).
+A small Windows screen-capture, screen-recording and annotation tool (C# / WPF / .NET 8).
 Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
 
 ## Screenshots
 
-**Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay), browse
-recent captures, and change the save folder and capture shortcut under Settings.
+**Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay) or **Record** a screen
+video with your voice, browse recent captures and recordings, and change the save folder and capture shortcut under Settings.
 
 ![Pixora main window](screenshots/Mainwindow.png)
 
@@ -24,9 +24,22 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
   Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
 - Global capture shortcut, **Ctrl+Shift+X** by default (change it in Settings)
 
+**Screen recording**
+- **Record**: drag an area or click a window; the area stays marked with a bar to check it (drag again to change it),
+  switch **Microphone** (your voice) and **System sound** (what the PC plays) on or off, and press **Record** (or Enter).
+  After a 3-second countdown Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
+  (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
+- The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
+  if a sound source can't be opened, recording carries on without it and a notification says why
+- A small toolbar shows the time with **Pause/Resume** and **Stop**; a red outline marks the area. Neither appears in
+  the video, and the toolbar never takes focus from the app being recorded (drag it aside if it's in the way)
+- Stop from the toolbar, the tray menu (**Stop recording**) or the capture shortcut. The video is saved to the
+  screenshot folder as `Pixora_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
+- Areas larger than 4096 × 2304 (e.g. several monitors) are scaled down to fit the encoder
+
 **Runs in the background**
 - Closing the window keeps Pixora in the notification area (system tray) with the shortcut still active.
-  Click the tray icon to reopen it; right-click for Capture / Scrolling / Fullscreen / Delayed, the screenshot
+  Click the tray icon to reopen it; right-click for Capture / Scrolling / Fullscreen / Delayed / Record screen, the screenshot
   folder, Settings and **Exit Pixora**
 - Only one Pixora runs at a time: launching it again brings the running one to the front
 
@@ -42,6 +55,8 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
   (annotations included): when you start the next capture, close the editor, or quit Pixora
 - The main window lists them newest first with thumbnail, time, size and dimensions;
   double-click (or Enter) opens one in the editor; hover for Edit / Copy / Show in folder
+- Recordings are listed too, with a frame as thumbnail and their length: double-click plays one in the default
+  video app; Copy puts the file on the clipboard to paste into a chat, mail or folder
 - Per-monitor DPI aware, so captures are in physical pixels
 
 **Editor**
@@ -73,7 +88,7 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/Pixora-Setup-0.7.0.exe`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/Pixora-Setup-0.7.0.exe) and run it. It installs for the current user without an admin prompt
+Download [`installer/Pixora-Setup-0.8.0.exe`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/Pixora-Setup-0.8.0.exe) and run it. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
 shortcut, and can optionally add a desktop shortcut and start Pixora when you sign in. The .NET runtime is
 bundled, so nothing else needs installing. Uninstall from Settings › Apps; your captures and settings are kept.
@@ -128,12 +143,14 @@ src/Pixora/
   Theme/     PixoraTheme.xaml (palette, icons, control styles), DarkChrome (dark title bar)
   IO/CaptureLibrary   screenshot folder: auto-save naming and history listing
   Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
+  Capture/Recording/   ScreenRecorder (GDI frame loop), Mp4Writer (Media Foundation Sink Writer, H.264 + AAC),
+                       AudioMixer (WASAPI microphone + loopback), RecordingHud
   Editor/    AnnotationCanvas (render + input), EditorWindow, UndoStack, Model/ (annotations, document)
   IO/        ProjectFile (.pixora save/load, export)
   Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page)
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
-  Native/    P/Invoke declarations
+  Native/    P/Invoke declarations; MediaFoundation (Sink Writer) and CoreAudio (WASAPI) COM calls
 installer/   Pixora.iss (Inno Setup script), build.ps1 (publish + compile the setup exe),
              msix/ + build-msix.ps1 (Microsoft Store package)
 docs/        Snagit study notes, .snag format notes, snag_dump.py
@@ -141,6 +158,6 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
-- Screen video recording (Media Foundation / MP4)
+- A separate recording shortcut; choosing the microphone device
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

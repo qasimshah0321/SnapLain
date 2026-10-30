@@ -144,6 +144,67 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint count, INPUT[] inputs, int size);
 
+    // ---- screen recording: DIB sections, cursor, timer resolution ----
+
+    public const uint DIB_RGB_COLORS = 0, BI_RGB = 0;
+    public const int HALFTONE = 4;
+    public const uint CURSOR_SHOWING = 0x1, DI_NORMAL = 0x3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public uint Size;
+        public int Width, Height; // a positive height is a bottom-up bitmap
+        public ushort Planes, BitCount;
+        public uint Compression, SizeImage;
+        public int XPelsPerMeter, YPelsPerMeter;
+        public uint ClrUsed, ClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CURSORINFO
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Cursor;
+        public POINT ScreenPos;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ICONINFO
+    {
+        [MarshalAs(UnmanagedType.Bool)] public bool IsIcon;
+        public int HotspotX, HotspotY;
+        public IntPtr MaskBitmap, ColorBitmap;
+    }
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER header, uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool StretchBlt(IntPtr hdcDest, int x, int y, int width, int height,
+        IntPtr hdcSrc, int xSrc, int ySrc, int widthSrc, int heightSrc, int rop);
+
+    [DllImport("gdi32.dll")] public static extern int SetStretchBltMode(IntPtr hdc, int mode);
+    [DllImport("gdi32.dll")] public static extern bool SetBrushOrgEx(IntPtr hdc, int x, int y, IntPtr previous);
+    [DllImport("gdi32.dll")] public static extern bool GdiFlush();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorInfo(ref CURSORINFO info);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int width, int height, uint step, IntPtr brush, uint flags);
+
+    [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint milliseconds);
+    [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint milliseconds);
+
     // ---- Simple MAPI (email with attachments through the default mail program) ----
 
     public const uint MAPI_LOGON_UI = 0x1, MAPI_DIALOG = 0x8;

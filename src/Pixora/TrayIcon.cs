@@ -19,11 +19,14 @@ sealed class TrayIcon : IDisposable
     readonly Forms.NotifyIcon _icon;
     readonly ContextMenu _menu;
     readonly MenuItem _captureItem;
+    readonly MenuItem _recordItem;
+    string _hoverText = "Pixora";
 
     public TrayIcon(MainWindow main)
     {
         _main = main;
         _captureItem = Item("Capture", "IconCapture", main.CaptureRegion);
+        _recordItem = Item("Record screen", "IconRecord", main.RecordScreen);
         _menu = new ContextMenu
         {
             Placement = PlacementMode.MousePoint,
@@ -33,6 +36,7 @@ sealed class TrayIcon : IDisposable
                 Item("Scrolling capture", "IconScroll", main.CaptureScrolling),
                 Item("Fullscreen", "IconFullscreen", main.CaptureFullscreen),
                 Item("Capture in 3 seconds", "IconTimer", main.CaptureDelayed),
+                _recordItem,
                 new Separator(),
                 Item("Open Pixora", "IconImage", () => main.ShowFromTray()),
                 Item("Open screenshots folder", "IconFolder", main.OpenCaptureFolder),
@@ -62,8 +66,16 @@ sealed class TrayIcon : IDisposable
     /// <summary>Shows the shortcut in the hover text and on the menu's Capture item.</summary>
     public void SetHotkey(string? shortcut)
     {
-        _icon.Text = shortcut is null ? "Pixora" : $"Pixora — {shortcut} to capture";
+        _icon.Text = _hoverText = shortcut is null ? "Pixora" : $"Pixora — {shortcut} to capture";
         _captureItem.InputGestureText = shortcut ?? "";
+    }
+
+    /// <summary>While recording, the Record item becomes Stop recording.</summary>
+    public void SetRecording(bool recording)
+    {
+        _recordItem.Header = recording ? "Stop recording" : "Record screen";
+        ((Path)_recordItem.Icon).Data = (System.Windows.Media.Geometry)Application.Current.FindResource(recording ? "IconStop" : "IconRecord");
+        _icon.Text = recording ? "Pixora — recording" : _hoverText;
     }
 
     public void ShowNotification(string title, string text) =>

@@ -10,13 +10,15 @@
     <UseWindowsForms>true</UseWindowsForms>
     <!-- WFAC010 asks WinForms apps to move DPI awareness out of the manifest; this is a WPF app, which needs it there. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- Media Foundation COM calls go through vtable function pointers (Native/MediaFoundation.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\pixora.ico</ApplicationIcon>
     <RootNamespace>Pixora</RootNamespace>
     <AssemblyName>Pixora</AssemblyName>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -8,6 +8,9 @@ Pixora is a screen capture and annotation tool that runs entirely on your PC.
   anything to its developer or to any server.
 - **Your captures stay on your PC.** Screenshots are saved to your Pictures folder (`Pixora Screenshots`, or a
   folder you choose), and settings to your user profile. They are only read and written by Pixora on your device.
+- **Microphone and sound only while you record.** Pixora uses the microphone and the computer's sound output only
+  during a screen recording you start, and only if you leave Microphone / System sound switched on for it. The
+  sound goes into the video file on your PC and nowhere else.
 - **Sharing is your choice.** When you use Share (print, email, WhatsApp or the Windows share panel), Pixora hands
   the image to the app or printer you pick. What happens next is governed by that app's own privacy policy.
 - **Uninstalling** removes Pixora; your saved captures are left in place for you to keep or delete.
