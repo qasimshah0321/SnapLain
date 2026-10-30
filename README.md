@@ -15,6 +15,11 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 
 ![Pixora editor](screenshots/editor.png)
 
+**Video editor**: put text over a recording, drag it on the video and set when it shows on the timeline;
+trim the start and end with the yellow grips, then **Export video** to save a new MP4.
+
+![Pixora video editor](screenshots/VideoEditor.png)
+
 ## Features
 
 **Capture**
