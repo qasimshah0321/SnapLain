@@ -17,6 +17,7 @@ public sealed class AudioMixer : IDisposable
     const int MaxBacklogFrames = SampleRate / 4 + DelayFrames; // more than this queued means the source has drifted; trim it
 
     readonly List<Source> _sources = new();
+    readonly Source? _microphone, _systemSound;
     readonly short[] _mix = new short[SampleRate * Channels]; // up to a second per write
     long _framesWritten;
 
@@ -24,14 +25,20 @@ public sealed class AudioMixer : IDisposable
     public AudioMixer(bool microphone, bool systemSound, List<string> problems)
     {
         if (microphone)
-            TryOpen(DataFlow.Capture, Role.Communications, 0, "microphone", problems);
+            _microphone = TryOpen(DataFlow.Capture, Role.Communications, 0, "microphone", problems);
         if (systemSound)
-            TryOpen(DataFlow.Render, Role.Console, AUDCLNT_STREAMFLAGS_LOOPBACK, "system sound", problems);
+            _systemSound = TryOpen(DataFlow.Render, Role.Console, AUDCLNT_STREAMFLAGS_LOOPBACK, "system sound", problems);
     }
 
     public bool HasSources => _sources.Count > 0;
 
-    void TryOpen(DataFlow flow, Role role, uint flags, string name, List<string> problems)
+    /// <summary>
+    /// Peak level (0–1) of each source since the last call, or null for a source not open. Feeds level meters,
+    /// e.g. a preview with <see cref="Discard"/> called on a timer.
+    /// </summary>
+    public (float? Microphone, float? SystemSound) TakeLevels() => (_microphone?.TakePeak(), _systemSound?.TakePeak());
+
+    Source? TryOpen(DataFlow flow, Role role, uint flags, string name, List<string> problems)
     {
         try
         {
@@ -40,6 +47,7 @@ public sealed class AudioMixer : IDisposable
                 problems.Add($"no {name} device found");
             else
                 _sources.Add(source);
+            return source;
         }
         catch (COMException ex) when (ex.HResult == unchecked((int)0x80070005))
         {
@@ -49,6 +57,7 @@ public sealed class AudioMixer : IDisposable
         {
             problems.Add($"{name}: {ex.Message}");
         }
+        return null;
     }
 
     public void Start()
@@ -107,6 +116,7 @@ public sealed class AudioMixer : IDisposable
         IntPtr _client, _capture;
         readonly Queue<short> _pending = new();
         bool _starved; // set when the mix wanted more than this source had
+        int _peak;
 
         Source(IntPtr client, IntPtr capture) => (_client, _capture) = (client, capture);
 
@@ -154,7 +164,10 @@ public sealed class AudioMixer : IDisposable
                 {
                     short* pcm = (short*)data;
                     for (int i = 0; i < samples; i++)
+                    {
                         _pending.Enqueue(pcm[i]);
+                        _peak = Math.Max(_peak, Math.Abs((int)pcm[i]));
+                    }
                 }
                 ReleaseBuffer(_capture, frames);
             }
@@ -174,6 +187,13 @@ public sealed class AudioMixer : IDisposable
         {
             while (_pending.Count > maxFrames * Channels)
                 _pending.Dequeue();
+        }
+
+        public float TakePeak()
+        {
+            float peak = _peak / 32768f;
+            _peak = 0;
+            return peak;
         }
 
         public void Clear()

@@ -6,7 +6,7 @@ Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`
 ## Screenshots
 
 **Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay) or **Record** a screen
-video with your voice, browse recent captures and recordings, and change the save folder and capture shortcut under Settings.
+video with your voice, browse recent captures and recordings, and change the save folder and shortcuts under Settings.
 
 ![Pixora main window](screenshots/Mainwindow.png)
 
@@ -22,18 +22,24 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 - Fullscreen (all monitors) and 3-second delayed capture
 - Scrolling capture: pick the area that scrolls (or a window); Pixora scrolls it with the mouse wheel and stitches one tall image.
   Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
-- Global capture shortcut, **Ctrl+Shift+X** by default (change it in Settings)
+- Global capture shortcut, **Ctrl+Shift+X** by default, and recording shortcut, **Ctrl+Alt+R** (change them in Settings)
 
 **Screen recording**
-- **Record**: drag an area or click a window; the area stays marked with a bar to check it (drag again to change it),
-  switch **Microphone** (your voice) and **System sound** (what the PC plays) on or off, and press **Record** (or Enter).
-  After a 3-second countdown Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
+- **Record** (or **Ctrl+Alt+R** anywhere): drag an area, click a window or press **F** for the whole screen. A bar
+  below the area lets you check it before anything is recorded (drag again to change it):
+  - the area's size, and **Full screen** to switch to the whole monitor
+  - **Microphone** (your voice) and **System sound** (what the PC plays), each with a **live level meter**, so you can
+    see your voice is picked up before you start; a missing or blocked device says so on the button (**M** / **S**)
+  - **3 s countdown** on or off (**C**); these choices are remembered
+  - **Record** (Enter) and **Cancel** (Esc)
+- Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
   if a sound source can't be opened, recording carries on without it and a notification says why
 - A small toolbar shows the time with **Pause/Resume** and **Stop**; a red outline marks the area. Neither appears in
   the video, and the toolbar never takes focus from the app being recorded (drag it aside if it's in the way)
-- Stop from the toolbar, the tray menu (**Stop recording**) or the capture shortcut. The video is saved to the
+- Stop from the toolbar, the tray menu (**Stop recording**) or the recording shortcut (Ctrl+Alt+R; it also cancels the
+  countdown). The video is saved to the
   screenshot folder as `Pixora_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
 - Areas larger than 4096 × 2304 (e.g. several monitors) are scaled down to fit the encoder
 
@@ -44,8 +50,8 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 - Only one Pixora runs at a time: launching it again brings the running one to the front
 
 **Settings** (main window › Settings, stored in `%AppData%\Pixora\settings.json`)
-- Capture shortcut: click the box and press a new combination (needs Ctrl/Alt/Shift/Win, except F1–F24,
-  Print Screen, Pause and Scroll Lock); shortcuts already taken by another app are refused
+- Capture and record-screen shortcuts: click a box and press a new combination (needs Ctrl/Alt/Shift/Win, except
+  F1–F24, Print Screen, Pause and Scroll Lock); shortcuts already taken by another app, or by the other action, are refused
 - Save location for captures, with an offer to move existing captures to the new folder
 - Start with Windows: Pixora starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
@@ -158,6 +164,6 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
-- A separate recording shortcut; choosing the microphone device
+- Choosing the microphone device
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

@@ -42,9 +42,20 @@ public partial class CaptureOverlay : Window
 
         MicToggle.IsChecked = AppSettings.Current.RecordMicrophone;
         SoundToggle.IsChecked = AppSettings.Current.RecordSystemSound;
+        CountdownToggle.IsChecked = AppSettings.Current.RecordCountdown;
+        foreach (var toggle in new[] { MicToggle, SoundToggle, CountdownToggle })
+        {
+            toggle.Checked += (_, _) => OnOptionsChanged();
+            toggle.Unchecked += (_, _) => OnOptionsChanged();
+        }
         RecordButton.Click += (_, _) => Accept();
         CancelButton.Click += (_, _) => DialogResult = false;
+        FullScreenButton.Click += (_, _) => SelectScreen(SelectionCenter());
         RecordBar.MouseLeftButtonDown += (_, e) => e.Handled = true; // clicks on the bar don't start a new selection
+        _meterTimer.Tick += (_, _) => UpdateMeters();
+        Closed += (_, _) => StopPreview();
+        if (confirm)
+            ShowOptions();
 
         SourceInitialized += (_, _) =>
         {
@@ -61,8 +72,8 @@ public partial class CaptureOverlay : Window
         {
             if (e.Key == Key.Escape)
                 DialogResult = false;
-            else if (e.Key == Key.Enter && _pending)
-                Accept();
+            else if (_confirm)
+                OnRecordingKey(e.Key);
         };
         MouseLeftButtonDown += OnMouseDown;
         MouseMove += OnMouseMove;
@@ -77,6 +88,124 @@ public partial class CaptureOverlay : Window
 
     /// <summary>Recording system-sound choice (confirm mode).</summary>
     public bool RecordSystemSound => SoundToggle.IsChecked == true;
+
+    /// <summary>Recording countdown choice (confirm mode).</summary>
+    public bool RecordCountdown => CountdownToggle.IsChecked == true;
+
+    // ---- recording bar (confirm mode) ----------------------------------------------------------
+
+    readonly System.Windows.Threading.DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    Recording.AudioMixer? _preview;
+    List<string> _previewProblems = new();
+    double _micLevel, _soundLevel;
+
+    /// <summary>Enter records; F picks the whole screen; M, S and C flip the options, as the tooltips say.</summary>
+    void OnRecordingKey(Key key)
+    {
+        switch (key)
+        {
+            case Key.Enter: Accept(); break;
+            case Key.F: SelectScreen(_pending ? SelectionCenter() : Mouse.GetPosition(this)); break;
+            case Key.M: MicToggle.IsChecked = !MicToggle.IsChecked; break;
+            case Key.S: SoundToggle.IsChecked = !SoundToggle.IsChecked; break;
+            case Key.C: CountdownToggle.IsChecked = !CountdownToggle.IsChecked; break;
+        }
+    }
+
+    Point SelectionCenter()
+    {
+        double s = Scale;
+        return new Point((_selection.X + _selection.Width / 2.0) / s, (_selection.Y + _selection.Height / 2.0) / s);
+    }
+
+    /// <summary>Selects the whole monitor under <paramref name="at"/> (window coordinates) and shows the bar.</summary>
+    void SelectScreen(Point at)
+    {
+        double s = Scale;
+        var origin = _shot.VirtualBounds;
+        var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(
+            (int)(at.X * s) + origin.X, (int)(at.Y * s) + origin.Y)).Bounds;
+        Result = ClampToImage(new Int32Rect(screen.X - origin.X, screen.Y - origin.Y, screen.Width, screen.Height));
+        Choose(Result.Value);
+    }
+
+    /// <summary>Shows <paramref name="area"/> as chosen, with the bar to confirm it.</summary>
+    void Choose(Int32Rect area)
+    {
+        ShowSelection(area);
+        _pending = true;
+        HintText.Text = "Drag again to change the area  ·  Enter to record  ·  Esc to cancel";
+        AreaText.Text = $"{area.Width} × {area.Height}";
+        PlaceRecordBar();
+        if (_preview is null)
+            StartPreview();
+        else
+            ShowOptions();
+    }
+
+    void OnOptionsChanged()
+    {
+        ShowOptions();
+        if (_pending)
+            StartPreview();
+    }
+
+    /// <summary>Icons, labels and tooltips follow each option's state, and any problem opening a sound source.</summary>
+    void ShowOptions()
+    {
+        ShowSource(MicToggle, MicIcon, MicLabel, MicMeterTrack, "IconMic", "IconMicOff", "Microphone", "microphone",
+            "Microphone: your voice (M)");
+        ShowSource(SoundToggle, SoundIcon, SoundLabel, SoundMeterTrack, "IconSpeaker", "IconSpeakerOff", "System sound", "system sound",
+            "System sound: what the PC plays, e.g. a video or call (S)");
+        CountdownLabel.Text = RecordCountdown ? "3 s countdown" : "No countdown";
+    }
+
+    void ShowSource(System.Windows.Controls.Primitives.ToggleButton toggle, System.Windows.Shapes.Path icon,
+        System.Windows.Controls.TextBlock label, FrameworkElement meter, string onIcon, string offIcon, string name, string problemKey, string tip)
+    {
+        bool on = toggle.IsChecked == true;
+        string? problem = on ? _previewProblems.FirstOrDefault(p => p.Contains(problemKey)) : null;
+        icon.Data = (Geometry)FindResource(on && problem is null ? onIcon : offIcon);
+        label.Text = !on ? $"{name} off" : problem is null ? name : problem.StartsWith("no ") ? $"No {problemKey}" : $"{name} blocked";
+        meter.Visibility = on && problem is null ? Visibility.Visible : Visibility.Hidden;
+        toggle.ToolTip = problem is null ? tip : $"{tip}\n{char.ToUpper(problem[0])}{problem[1..]}";
+    }
+
+    /// <summary>Opens the chosen sources just to show their levels while the user decides.</summary>
+    void StartPreview()
+    {
+        StopPreview();
+        _previewProblems = new List<string>();
+        if (RecordMicrophone || RecordSystemSound)
+        {
+            _preview = new Recording.AudioMixer(RecordMicrophone, RecordSystemSound, _previewProblems);
+            _preview.Start();
+            _meterTimer.Start();
+        }
+        ShowOptions();
+    }
+
+    void StopPreview()
+    {
+        _meterTimer.Stop();
+        _preview?.Dispose();
+        _preview = null;
+        _micLevel = _soundLevel = 0;
+        MicMeter.Width = SoundMeter.Width = 0;
+    }
+
+    void UpdateMeters()
+    {
+        if (_preview is null)
+            return;
+        _preview.Discard();
+        var (mic, sound) = _preview.TakeLevels();
+        // Rise at once, fall gently, on a square-root scale so quiet speech still moves the bar.
+        _micLevel = Math.Max(Math.Sqrt(mic ?? 0), _micLevel * 0.85);
+        _soundLevel = Math.Max(Math.Sqrt(sound ?? 0), _soundLevel * 0.85);
+        MicMeter.Width = MicMeterTrack.ActualWidth * Math.Min(1, _micLevel);
+        SoundMeter.Width = SoundMeterTrack.ActualWidth * Math.Min(1, _soundLevel);
+    }
 
     void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -127,10 +256,7 @@ public partial class CaptureOverlay : Window
             DialogResult = true;
             return;
         }
-        ShowSelection(result);
-        _pending = true;
-        HintText.Text = "Drag again to change the area  ·  Enter to record  ·  Esc to cancel";
-        PlaceRecordBar();
+        Choose(result);
     }
 
     void Accept()
@@ -139,6 +265,8 @@ public partial class CaptureOverlay : Window
             return;
         AppSettings.Current.RecordMicrophone = RecordMicrophone;
         AppSettings.Current.RecordSystemSound = RecordSystemSound;
+        AppSettings.Current.RecordCountdown = RecordCountdown;
+        StopPreview(); // free the devices for the recorder
         AppSettings.Current.Save();
         DialogResult = true;
     }

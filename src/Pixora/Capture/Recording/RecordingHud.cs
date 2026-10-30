@@ -43,16 +43,12 @@ public sealed class RecordingHud : Window
         _pauseIcon = MakeIcon("IconPause");
         _pause = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = _pauseIcon, ToolTip = "Pause", IsEnabled = false };
         _pause.Click += (_, _) => SetPaused(!_paused);
-        var stop = new Button { Style = (Style)Application.Current.FindResource("IconButton"), ToolTip = "Stop and save" };
+        var stop = _stop = new Button { Style = (Style)Application.Current.FindResource("IconButton"), ToolTip = "Stop and save" };
         var stopIcon = MakeIcon("IconStop");
         stopIcon.Fill = _dot.Fill;
         stopIcon.Stroke = _dot.Fill;
         stop.Content = stopIcon;
-        stop.Click += (_, _) =>
-        {
-            StopPressed = true;
-            StopRequested?.Invoke();
-        };
+        stop.Click += (_, _) => RequestStop();
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(_dot);
@@ -102,6 +98,18 @@ public sealed class RecordingHud : Window
     public event Action<bool>? PauseChanged;
 
     public bool StopPressed { get; private set; }
+
+    readonly Button _stop;
+
+    /// <summary>Same as pressing Stop: ends the countdown or the recording.</summary>
+    public void RequestStop()
+    {
+        StopPressed = true;
+        StopRequested?.Invoke();
+    }
+
+    /// <summary>Names the recording shortcut on the Stop button, so it's learnt while it's needed.</summary>
+    public void SetShortcut(string? shortcut) => _stop.ToolTip = shortcut is null ? "Stop and save" : $"Stop and save ({shortcut})";
 
     /// <summary>Counts down before recording starts; false if Stop was pressed meanwhile.</summary>
     public async Task<bool> CountdownAsync(int seconds)

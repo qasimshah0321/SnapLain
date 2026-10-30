@@ -8,7 +8,7 @@ using Pixora.IO;
 
 namespace Pixora.Settings;
 
-/// <summary>The Settings page of the main window: capture shortcut and screenshot folder.</summary>
+/// <summary>The Settings page of the main window: shortcuts and screenshot folder.</summary>
 public partial class SettingsView : UserControl
 {
     const string RecordingPrompt = "Press the new shortcut…";
@@ -20,41 +20,56 @@ public partial class SettingsView : UserControl
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
     }
 
-    /// <summary>True while the shortcut box is waiting for a key combination.</summary>
-    public bool IsRecording { get; private set; }
+    /// <summary>True while a shortcut box is waiting for a key combination.</summary>
+    public bool IsRecording => _editing is not null;
+
+    HotkeyKind? _editing;
 
     MainWindow? Host => Window.GetWindow(this) as MainWindow;
 
     public void Refresh()
     {
-        ShowShortcut();
+        ShowShortcuts();
         ShowFolder();
         ShowStartup();
-        var configured = AppSettings.Current.CaptureHotkey;
-        if (Host is { ActiveHotkey: var active } && active != configured)
-            SetStatus(ShortcutStatus, $"{configured} is used by another app, so it isn't active. Choose a different shortcut.", warning: true);
+        foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
+        {
+            var configured = AppSettings.Current.GetHotkey(kind);
+            if (Host is MainWindow host && host.ActiveHotkeyFor(kind) != configured)
+            {
+                SetStatus(ShortcutStatus, $"{configured} is used by another app, so it isn't active. Choose a different shortcut.", warning: true);
+                break;
+            }
+        }
     }
 
-    // ---- capture shortcut --------------------------------------------------------------------
+    // ---- shortcuts ---------------------------------------------------------------------------
 
-    void ShowShortcut()
+    static HotkeyKind KindOf(object sender) => (string)((FrameworkElement)sender).Tag == "Record" ? HotkeyKind.Record : HotkeyKind.Capture;
+
+    TextBox BoxFor(HotkeyKind kind) => kind == HotkeyKind.Capture ? ShortcutBox : RecordShortcutBox;
+
+    static string Verb(HotkeyKind kind) => kind == HotkeyKind.Capture ? "capture" : "start and stop recording";
+
+    void ShowShortcuts()
     {
-        var hotkey = AppSettings.Current.CaptureHotkey;
-        ShortcutBox.Text = IsRecording ? RecordingPrompt : hotkey.ToString();
-        PrintScreenHint.Visibility = hotkey.Key == Key.Snapshot ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
+            BoxFor(kind).Text = _editing == kind ? RecordingPrompt : AppSettings.Current.GetHotkey(kind).ToString();
+        PrintScreenHint.Visibility = AppSettings.Current.CaptureHotkey.Key == Key.Snapshot || AppSettings.Current.RecordHotkey.Key == Key.Snapshot
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void ShortcutBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        IsRecording = true;
-        ShowShortcut();
+        _editing = KindOf(sender);
+        ShowShortcuts();
         SetStatus(ShortcutStatus, "Press the keys together, for example Ctrl+Shift+S. Esc cancels.", warning: false);
     }
 
     void ShortcutBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        IsRecording = false;
-        ShowShortcut();
+        _editing = null;
+        ShowShortcuts();
     }
 
     void ShortcutBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -71,9 +86,9 @@ public partial class SettingsView : UserControl
             StopRecording();
         }
         else if (Hotkey.IsModifierKey(key))
-            ShortcutBox.Text = Hotkey.Partial(modifiers);
+            ((TextBox)sender).Text = Hotkey.Partial(modifiers);
         else if (key is not (Key.Snapshot or Key.ImeProcessed or Key.DeadCharProcessed))
-            Apply(new Hotkey(modifiers, key)); // Print Screen only arrives as a key-up
+            Apply(KindOf(sender), new Hotkey(modifiers, key)); // Print Screen only arrives as a key-up
     }
 
     void ShortcutBox_PreviewKeyUp(object sender, KeyEventArgs e)
@@ -82,54 +97,71 @@ public partial class SettingsView : UserControl
         if (key == Key.Snapshot)
         {
             e.Handled = true;
-            Apply(new Hotkey(Keyboard.Modifiers, key));
+            Apply(KindOf(sender), new Hotkey(Keyboard.Modifiers, key));
         }
         else if (Hotkey.IsModifierKey(key) && IsRecording)
-            ShortcutBox.Text = Keyboard.Modifiers == ModifierKeys.None ? RecordingPrompt : Hotkey.Partial(Keyboard.Modifiers);
+            ((TextBox)sender).Text = Keyboard.Modifiers == ModifierKeys.None ? RecordingPrompt : Hotkey.Partial(Keyboard.Modifiers);
     }
 
-    /// <summary>The active shortcut never reaches the box (Windows delivers it as a hotkey), so the window forwards it.</summary>
-    public void OnActiveHotkeyPressed()
+    /// <summary>
+    /// Active shortcuts never reach the box (Windows delivers them as hotkeys), so the window forwards the one pressed.
+    /// </summary>
+    public void OnActiveHotkeyPressed(HotkeyKind pressed)
     {
+        if (_editing is not HotkeyKind editing)
+            return;
+        if (pressed != editing)
+        {
+            if (BoxFor(editing).IsKeyboardFocused)
+                BoxFor(editing).Text = RecordingPrompt;
+            SetStatus(ShortcutStatus, $"{AppSettings.Current.GetHotkey(pressed)} is already the shortcut to {Verb(pressed)}. Choose a different one.", warning: true);
+            return;
+        }
         StopRecording();
-        SetStatus(ShortcutStatus, $"{AppSettings.Current.CaptureHotkey} is already your shortcut.", warning: false);
+        SetStatus(ShortcutStatus, $"{AppSettings.Current.GetHotkey(pressed)} is already your shortcut.", warning: false);
     }
 
-    void ResetShortcut_Click(object sender, RoutedEventArgs e) => Apply(Hotkey.Default);
+    void ResetShortcut_Click(object sender, RoutedEventArgs e) => Apply(KindOf(sender), Hotkey.DefaultFor(KindOf(sender)));
 
-    void Apply(Hotkey hotkey)
+    void Apply(HotkeyKind kind, Hotkey hotkey)
     {
         if (!hotkey.IsValid)
         {
-            ShortcutBox.Text = RecordingPrompt;
+            BoxFor(kind).Text = RecordingPrompt;
             SetStatus(ShortcutStatus, "Add Ctrl, Alt, Shift or Win to that key. Only F1–F24, Print Screen, Pause and Scroll Lock work on their own.", warning: true);
             return;
         }
-        if (Host?.ChangeHotkey(hotkey) != true)
+        var other = kind == HotkeyKind.Capture ? HotkeyKind.Record : HotkeyKind.Capture;
+        if (AppSettings.Current.GetHotkey(other) == hotkey)
         {
             if (IsRecording)
-                ShortcutBox.Text = RecordingPrompt;
+                BoxFor(kind).Text = RecordingPrompt;
+            SetStatus(ShortcutStatus, $"{hotkey} is already the shortcut to {Verb(other)}. Choose a different one.", warning: true);
+            return;
+        }
+        if (Host?.ChangeHotkey(kind, hotkey) != true)
+        {
+            if (IsRecording)
+                BoxFor(kind).Text = RecordingPrompt;
             SetStatus(ShortcutStatus, $"{hotkey} is already used by another app. Try a different combination.", warning: true);
             return;
         }
 
-        AppSettings.Current.CaptureHotkey = hotkey;
+        AppSettings.Current.SetHotkey(kind, hotkey);
         bool saved = AppSettings.Current.Save();
         StopRecording();
-        ShowShortcut();
         SetStatus(ShortcutStatus, saved
-            ? $"Saved. Press {hotkey} anywhere to capture."
+            ? $"Saved. Press {hotkey} anywhere to {Verb(kind)}."
             : $"{hotkey} works now, but the setting couldn't be saved for next time.", warning: !saved);
     }
 
     void StopRecording()
     {
-        if (ShortcutBox.IsKeyboardFocused)
+        if (ShortcutBox.IsKeyboardFocused || RecordShortcutBox.IsKeyboardFocused)
             Keyboard.ClearFocus();
-        IsRecording = false;
-        ShowShortcut();
+        _editing = null;
+        ShowShortcuts();
     }
-
     // ---- screenshot folder -------------------------------------------------------------------
 
     void ShowFolder()
