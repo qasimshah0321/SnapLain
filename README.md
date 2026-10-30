@@ -86,6 +86,18 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 
 The result is `installer\Output\Pixora-Setup-<version>.exe`; the version comes from `src/Pixora/Pixora.csproj`.
 
+### Microsoft Store package
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build-msix.ps1
+```
+
+builds `installer\Output\Pixora-<version>.msix` for upload in Partner Center (the Store signs it). Put the
+values from Partner Center's Product identity page in `installer\msix\store-identity.json` first. With
+`-Register` it installs the package locally instead (needs Developer Mode). In the packaged build, Start with
+Windows uses the package's startup task rather than the Run key. Privacy policy: [PRIVACY.md](PRIVACY.md).
+Step-by-step submission guide: [docs/windows-store-upload-instructions.md](docs/windows-store-upload-instructions.md).
+
 ## Build & run
 
 ```powershell
@@ -122,7 +134,8 @@ src/Pixora/
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
   Native/    P/Invoke declarations
-installer/   Pixora.iss (Inno Setup script), build.ps1 (publish + compile the setup exe)
+installer/   Pixora.iss (Inno Setup script), build.ps1 (publish + compile the setup exe),
+             msix/ + build-msix.ps1 (Microsoft Store package)
 docs/        Snagit study notes, .snag format notes, snag_dump.py
 ```
 
