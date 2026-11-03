@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Pixora.Capture.Scrolling;
+using static Pixora.Native.NativeMethods;
 
 namespace Pixora.Capture;
 
@@ -9,19 +11,61 @@ public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool Syst
 
 public static class CaptureService
 {
-    // Time for the hidden window's fade-out animation to finish before the screen is copied.
+    // Extra time after a hidden window has left the screen, before the screen is copied.
     const int HideSettleMs = 250;
+
+    /// <summary>
+    /// Hides a window so it's out of the next shot: its fade-out animation is switched off first, since the
+    /// animation can outlast the wait on a busy PC and leave the window in the capture. <see cref="ShowAfterCapture"/>
+    /// switches it back on.
+    /// </summary>
+    public static void HideForCapture(Window window)
+    {
+        SetTransitions(window, enabled: false);
+        window.Hide();
+    }
+
+    public static void ShowAfterCapture(Window window)
+    {
+        window.Show();
+        SetTransitions(window, enabled: true);
+    }
+
+    static void SetTransitions(Window window, bool enabled)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+        int disabled = enabled ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disabled, sizeof(int));
+    }
+
+    /// <summary>Waits until windows just hidden are gone from the screen: the compositor has drawn without them.</summary>
+    public static async Task SettleAsync()
+    {
+        DwmFlush();
+        await Task.Delay(HideSettleMs);
+        DwmFlush();
+    }
 
     /// <summary>
     /// All-in-one capture: freezes the screen, then lets the user drag a region or click a window.
     /// Returns null when cancelled.
     /// </summary>
-    public static async Task<BitmapSource?> CaptureInteractiveAsync(Window? hide, int delayMs = 0)
+    public static async Task<BitmapSource?> CaptureInteractiveAsync(Window? hide, int delaySeconds = 0)
     {
-        hide?.Hide();
+        if (hide is not null)
+            HideForCapture(hide);
         try
         {
-            await Task.Delay(Math.Max(HideSettleMs, delayMs));
+            await SettleAsync();
+            // The seconds left show in a badge that's gone before the screen is copied; Esc calls it off.
+            if (delaySeconds > 0)
+            {
+                if (!await CountdownWindow.RunAsync(delaySeconds))
+                    return null;
+                await SettleAsync();
+            }
             var shot = ScreenCapture.CaptureVirtualScreen();
             var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows());
             if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
@@ -33,7 +77,8 @@ public static class CaptureService
         }
         finally
         {
-            hide?.Show();
+            if (hide is not null)
+                ShowAfterCapture(hide);
         }
     }
 
@@ -43,10 +88,11 @@ public static class CaptureService
     /// </summary>
     public static async Task<BitmapSource?> CaptureScrollingAsync(Window? hide)
     {
-        hide?.Hide();
+        if (hide is not null)
+            HideForCapture(hide);
         try
         {
-            await Task.Delay(HideSettleMs);
+            await SettleAsync();
             var shot = ScreenCapture.CaptureVirtualScreen();
             var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
                 "Drag over the part that scrolls, or click a window  ·  Esc to cancel");
@@ -59,7 +105,8 @@ public static class CaptureService
         }
         finally
         {
-            hide?.Show();
+            if (hide is not null)
+                ShowAfterCapture(hide);
         }
     }
 
@@ -69,7 +116,7 @@ public static class CaptureService
     /// </summary>
     public static async Task<RecordingRequest?> PickAreaToRecordAsync()
     {
-        await Task.Delay(HideSettleMs);
+        await SettleAsync();
         var shot = ScreenCapture.CaptureVirtualScreen();
         var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
             "Drag the area to record, click a window, or press F for the full screen  ·  Esc to cancel", confirm: true);
@@ -82,15 +129,17 @@ public static class CaptureService
 
     public static async Task<BitmapSource> CaptureFullscreenAsync(Window? hide)
     {
-        hide?.Hide();
+        if (hide is not null)
+            HideForCapture(hide);
         try
         {
-            await Task.Delay(HideSettleMs);
+            await SettleAsync();
             return ScreenCapture.CaptureVirtualScreen().Image;
         }
         finally
         {
-            hide?.Show();
+            if (hide is not null)
+                ShowAfterCapture(hide);
         }
     }
 }

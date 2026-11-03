@@ -44,6 +44,29 @@
                 </StackPanel>
             </Border>
 
+            <!-- Delayed capture: how long it waits -->
+            <Border Style="{StaticResource SettingsCard}">
+                <DockPanel>
+                    <Border Style="{StaticResource CardIconTile}" Background="{StaticResource TimerGradient}"
+                            Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconTimer}" Stroke="White" Width="17" Height="17"/>
+                    </Border>
+                    <Button x:Name="DelayButton" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Click="DelayButton_Click"
+                            Padding="10,5" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" VerticalAlignment="Center"
+                            ToolTip="How long a delayed capture waits">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="DelayText" Text="3 seconds"/>
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Delayed capture" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Time to open a menu or hover over something before the screen is captured. A countdown shows in the corner; Esc calls it off."
+                                   Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,12,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- Screen recording: what's recorded besides the picture. Live meters show the sound is picked up. -->
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>
@@ -71,6 +94,17 @@
                             </StackPanel>
                         </CheckBox>
                     </DockPanel>
+                    <!-- Which microphone, shown while the microphone is on. -->
+                    <WrapPanel x:Name="MicOptions" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Button x:Name="MicDeviceButton" Style="{StaticResource GhostButton}" Click="MicDevice_Click"
+                                Padding="8,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Which microphone">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconMic}" Width="14" Height="14"/>
+                                <TextBlock x:Name="MicDeviceText" Text="Windows default" Margin="7,0,0,0" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                     <DockPanel Margin="0,12,0,0">
                         <Grid x:Name="SoundMeterTrack" DockPanel.Dock="Right" Width="120" Height="4" VerticalAlignment="Center" Margin="12,0,0,0">
                             <Border Background="#26FFFFFF" CornerRadius="2"/>
@@ -175,6 +209,31 @@
                         </CheckBox>
                     </DockPanel>
                     <TextBlock x:Name="StartupStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Updates -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel>
+                        <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}"
+                                Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconDownload}" Stroke="White" Width="17" Height="17"/>
+                        </Border>
+                        <Button x:Name="CheckUpdatesButton" DockPanel.Dock="Right" Content="Check now" Margin="8,0,0,0"
+                                VerticalAlignment="Center" Click="CheckUpdates_Click"/>
+                        <CheckBox x:Name="AutoUpdateToggle" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center"
+                                  Checked="AutoUpdate_Changed" Unchecked="AutoUpdate_Changed">
+                            <StackPanel>
+                                <TextBlock Text="Check for updates" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="VersionText" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                                           Text="Once a day, Pixora asks GitHub whether a newer version is out, and offers to install it. Nothing else is sent."/>
+                            </StackPanel>
+                        </CheckBox>
+                    </DockPanel>
+                    <TextBlock x:Name="UpdateStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <Button x:Name="InstallUpdateButton" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                            Visibility="Collapsed" Click="InstallUpdate_Click"/>
                 </StackPanel>
             </Border>
 

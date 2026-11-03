@@ -12,9 +12,12 @@ namespace Pixora.VideoEditor;
 /// </summary>
 public static unsafe class VideoExporter
 {
-    public static void Export(string source, string destination, TimeSpan trimStart, TimeSpan trimEnd,
+    /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up.</param>
+    public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
         IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
     {
+        if (parts.Count == 0)
+            throw new ArgumentException("Nothing of the video is left to export.");
         // Written under a temporary name and moved into place at the end, so a half-written file never shows up.
         string temp = Path.Combine(Path.GetDirectoryName(destination)!, "." + Path.GetFileName(destination) + ".exporting");
         try
@@ -24,7 +27,7 @@ public static unsafe class VideoExporter
                 // H.264 needs even sizes; an odd edge row or column is dropped.
                 int width = reader.Width & ~1, height = reader.Height & ~1;
                 using var writer = new Mp4Writer(temp, width, height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
-                Copy(reader, writer, width, height, trimStart.Ticks, trimEnd.Ticks, texts, progress, cancel);
+                Copy(reader, writer, width, height, Part.Plan(parts), texts, progress, cancel);
                 writer.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -36,9 +39,28 @@ public static unsafe class VideoExporter
         }
     }
 
-    static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, long start, long end,
+    /// <summary>A kept part in ticks of the recording, and where it starts in the edited video.</summary>
+    internal readonly record struct Part(long Start, long End, long OutputStart)
+    {
+        public static List<Part> Plan(IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+        {
+            var plan = new List<Part>();
+            long output = 0;
+            foreach (var (start, end) in parts)
+            {
+                plan.Add(new Part(start.Ticks, end.Ticks, output));
+                output += end.Ticks - start.Ticks;
+            }
+            return plan;
+        }
+
+        public bool Overlaps(long time, long end) => end > Start && time < End;
+    }
+
+    static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, List<Part> parts,
         IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
     {
+        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
         var frame = Marshal.AllocHGlobal(width * height * 4);
         try
         {
@@ -48,45 +70,52 @@ public static unsafe class VideoExporter
             {
                 cancel.ThrowIfCancellationRequested();
                 long sampleEnd = sample.Time + sample.Duration;
-                if (sampleEnd <= start || sample.Time >= end)
+                if (sample.Time >= last)
                 {
-                    if (sample.Time >= end)
-                        reader.StopStream(sample.Stream); // nothing more is needed from it
+                    reader.StopStream(sample.Stream); // nothing more is needed from it
                     continue;
                 }
 
-                if (sample.IsVideo)
+                bool decoded = false;
+                foreach (var part in parts)
                 {
-                    CopyFrame(sample, reader, (uint*)frame, width, height);
-                    var at = TimeSpan.FromTicks(sample.Time);
-                    foreach (var text in texts)
-                        if (text.Overlay.OpacityAt(at) is > 0 and var opacity)
-                            Blend((uint*)frame, width, height, text, opacity);
-                    long time = Math.Max(sample.Time, start);
-                    long duration = Math.Max(1, Math.Min(sampleEnd, end) - time);
-                    writer.WriteFrame(frame, time - start, duration);
-
-                    double done = (double)(time - start) / Math.Max(1, end - start);
-                    if (done - reported >= 0.01)
-                        progress?.Report(reported = done);
-                }
-                else if (writer.HasAudio)
-                {
-                    // Cut the sound exactly at the trim points rather than at whole packets.
-                    int channels = reader.AudioChannels, frames = sample.Length / 2 / channels;
-                    long ticksPerFrame = TimeSpan.TicksPerSecond / reader.AudioRate;
-                    int skip = sample.Time < start ? (int)Math.Min(frames, (start - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : 0;
-                    int keep = sampleEnd > end ? (int)Math.Max(0, (end - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : frames;
-                    keep = Math.Min(keep, frames) - skip;
-                    if (keep <= 0)
+                    if (!part.Overlaps(sample.Time, sampleEnd))
                         continue;
-                    int count = keep * channels;
-                    if (audio.Length < count)
-                        audio = new short[count];
-                    fixed (short* target = audio)
-                        Buffer.MemoryCopy((short*)sample.Data + skip * channels, target, count * 2L, count * 2L);
-                    long time = sample.Time + skip * ticksPerFrame - start;
-                    writer.WriteAudio(audio, count, Math.Max(0, time), (long)keep * TimeSpan.TicksPerSecond / reader.AudioRate);
+                    if (sample.IsVideo)
+                    {
+                        if (!decoded)
+                        {
+                            CopyFrame(sample, reader, (uint*)frame, width, height);
+                            BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
+                            decoded = true;
+                        }
+                        long time = Math.Max(sample.Time, part.Start);
+                        long duration = Math.Max(1, Math.Min(sampleEnd, part.End) - time);
+                        long output = part.OutputStart + time - part.Start;
+                        writer.WriteFrame(frame, output, duration);
+
+                        double done = (double)output / total;
+                        if (done - reported >= 0.01)
+                            progress?.Report(reported = done);
+                    }
+                    else if (writer.HasAudio)
+                    {
+                        // Cut the sound exactly at the part's ends rather than at whole packets.
+                        int channels = reader.AudioChannels, frames = sample.Length / 2 / channels;
+                        long ticksPerFrame = TimeSpan.TicksPerSecond / reader.AudioRate;
+                        int skip = sample.Time < part.Start ? (int)Math.Min(frames, (part.Start - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : 0;
+                        int keep = sampleEnd > part.End ? (int)Math.Max(0, (part.End - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : frames;
+                        keep = Math.Min(keep, frames) - skip;
+                        if (keep <= 0)
+                            continue;
+                        int count = keep * channels;
+                        if (audio.Length < count)
+                            audio = new short[count];
+                        fixed (short* target = audio)
+                            Buffer.MemoryCopy((short*)sample.Data + skip * channels, target, count * 2L, count * 2L);
+                        long time = part.OutputStart + sample.Time + skip * ticksPerFrame - part.Start;
+                        writer.WriteAudio(audio, count, Math.Max(0, time), (long)keep * TimeSpan.TicksPerSecond / reader.AudioRate);
+                    }
                 }
             }
             progress?.Report(1);
@@ -97,8 +126,16 @@ public static unsafe class VideoExporter
         }
     }
 
+    /// <summary>Blends each text shown at <paramref name="at"/> (a time in the recording) into the frame.</summary>
+    internal static void BlendTexts(uint* frame, int width, int height, IReadOnlyList<RenderedText> texts, TimeSpan at)
+    {
+        foreach (var text in texts)
+            if (text.Overlay.OpacityAt(at) is > 0 and var opacity)
+                Blend(frame, width, height, text, opacity);
+    }
+
     /// <summary>Copies a decoded frame into <paramref name="frame"/>, bottom row first, the layout the writer takes.</summary>
-    static void CopyFrame(in DecodedSample sample, VideoReader reader, uint* frame, int width, int height)
+    internal static void CopyFrame(in DecodedSample sample, VideoReader reader, uint* frame, int width, int height)
     {
         int stride = reader.Stride;
         byte* data = (byte*)sample.Data;
@@ -158,7 +195,8 @@ public sealed unsafe class VideoReader : IDisposable
     int _streams;
     bool _started;
 
-    public VideoReader(string path)
+    /// <param name="audio">False to decode the picture only (for a GIF, which has no sound).</param>
+    public VideoReader(string path, bool audio = true)
     {
         Startup();
         _started = true;
@@ -178,7 +216,8 @@ public sealed unsafe class VideoReader : IDisposable
             Duration = GetDuration(_reader);
             SetStreamSelection(_reader, MF_SOURCE_READER_ALL_STREAMS, false);
             OpenVideo();
-            OpenAudio();
+            if (audio)
+                OpenAudio();
         }
         catch
         {
@@ -292,12 +331,13 @@ public sealed unsafe class VideoReader : IDisposable
         return false;
     }
 
-    /// <summary>Stops decoding a stream that isn't needed any more (past the end of the trim).</summary>
-    public void StopStream(uint stream)
-    {
-        if (_ended.Add(stream))
-            SetStreamSelection(_reader, stream, false);
-    }
+    /// <summary>
+    /// Stops using a stream that isn't needed any more (past the end of the trim): its samples are skipped, and
+    /// reading ends once every stream has ended or been stopped. The stream stays selected in the source reader:
+    /// deselecting it while the reader is finishing it (a trim that ends at the end of the recording) can make the
+    /// next read fail with E_FAIL, more often on a busy PC.
+    /// </summary>
+    public void StopStream(uint stream) => _ended.Add(stream);
 
     bool IsVideo(uint stream)
     {

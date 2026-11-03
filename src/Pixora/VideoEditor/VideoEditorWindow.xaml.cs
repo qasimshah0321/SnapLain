@@ -59,6 +59,7 @@ public partial class VideoEditorWindow : Window
     VideoEditorWindow(string path)
     {
         InitializeComponent();
+        Theme.WindowFit.ToWorkArea(this);
         _path = path;
         _edit = VideoEdit.Load(path);
         Open[path] = this;
@@ -71,6 +72,7 @@ public partial class VideoEditorWindow : Window
         Timeline.EditStarting += Checkpoint;
         Timeline.Edited += OnTimelineEdited;
         Timeline.SelectionChanged += Select;
+        Timeline.CutSelectionChanged += _ => ShowCut();
         _clock.Tick += (_, _) => OnClock();
         _saveSoon.Tick += (_, _) => SaveEdits();
         Stage.SizeChanged += (_, _) => UpdateSelectionFrame();
@@ -106,7 +108,7 @@ public partial class VideoEditorWindow : Window
         LoadingText.Text = $"This video couldn't be opened.\n{e.ErrorException?.Message}";
         LoadingText.Visibility = Visibility.Visible;
         InfoText.Text = "";
-        ExportButton.IsEnabled = false;
+        ExportButton.IsEnabled = GifButton.IsEnabled = false;
     }
 
     void Player_Ended(object sender, RoutedEventArgs e) => Pause();
@@ -128,6 +130,10 @@ public partial class VideoEditorWindow : Window
         }
         // Plays the part that will be exported: from the trim start if the playhead is outside it or at its end.
         if (_position < _edit.TrimStart || _position >= TrimEnd - TimeSpan.FromMilliseconds(50))
+            SeekTo(_edit.TrimStart);
+        if (_edit.SkipCut(_position) is TimeSpan afterCut)
+            SeekTo(afterCut);
+        if (_position >= TrimEnd - TimeSpan.FromMilliseconds(50))
             SeekTo(_edit.TrimStart);
         Player.Play();
         Player.Position = _position; // MediaElement forgets a position set while paused once it plays
@@ -157,7 +163,13 @@ public partial class VideoEditorWindow : Window
     void OnClock()
     {
         _position = Player.Position;
-        if (_position >= TrimEnd)
+        // Playing shows the video as it will be exported: cut sections are jumped over.
+        if (_edit.SkipCut(_position) is TimeSpan afterCut && afterCut < TrimEnd)
+        {
+            _position = afterCut;
+            Player.Position = afterCut;
+        }
+        if (_position >= TrimEnd || _edit.SkipCut(_position) is not null)
         {
             Pause();
             SeekTo(TrimEnd);
@@ -332,6 +344,11 @@ public partial class VideoEditorWindow : Window
     {
         _selected = text;
         Timeline.Selected = text;
+        if (text is not null)
+        {
+            Timeline.SelectedCut = null;
+            ShowCut();
+        }
         TextPanel.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         NoSelectionPanel.Visibility = text is null ? Visibility.Visible : Visibility.Collapsed;
         ShowProperties();
@@ -429,6 +446,11 @@ public partial class VideoEditorWindow : Window
 
     void DeleteSelected()
     {
+        if (Timeline.SelectedCut is not null)
+        {
+            DeleteCut();
+            return;
+        }
         if (_selected is not TextOverlay text)
             return;
         Checkpoint($"delete-{Guid.NewGuid()}");
@@ -453,10 +475,65 @@ public partial class VideoEditorWindow : Window
     void ShowTrim()
     {
         bool trimmed = _edit.TrimStart > TimeSpan.Zero || TrimEnd < _duration;
-        TrimText.Text = trimmed
-            ? $"Keeps {VideoTimeline.FormatTime(_edit.TrimStart)} – {VideoTimeline.FormatTime(TrimEnd)}  ({VideoTimeline.FormatTime(TrimEnd - _edit.TrimStart)})"
-            : "Whole recording";
-        ResetTrimButton.IsEnabled = trimmed;
+        int cuts = _edit.Cuts.Count;
+        string kept = VideoTimeline.FormatTime(_edit.KeptLength(_duration));
+        TrimText.Text = cuts > 0
+            ? $"{cuts} cut{(cuts == 1 ? "" : "s")}  ·  the video is {kept} long"
+            : trimmed
+                ? $"Keeps {VideoTimeline.FormatTime(_edit.TrimStart)} – {VideoTimeline.FormatTime(TrimEnd)}  ({kept})"
+                : "Whole recording";
+        ResetTrimButton.IsEnabled = trimmed || cuts > 0;
+        ShowCut();
+    }
+
+    // ---- cutting out a section ------------------------------------------------------------------
+
+    static readonly TimeSpan NewCutLength = TimeSpan.FromSeconds(2);
+
+    void CutHere_Click(object sender, RoutedEventArgs e) => CutHere();
+
+    /// <summary>Cuts out a short section from the playhead, selected so its ends can be dragged to fit.</summary>
+    void CutHere()
+    {
+        if (_duration <= TimeSpan.Zero)
+            return;
+        Pause();
+        var start = _position;
+        var end = start + NewCutLength > _duration ? _duration : start + NewCutLength;
+        if (end - start < CutRange.MinimumLength)
+            start = end - NewCutLength < TimeSpan.Zero ? TimeSpan.Zero : end - NewCutLength;
+        Checkpoint($"cut-{Guid.NewGuid()}");
+        var cut = new CutRange { Start = start, End = end };
+        _edit.Cuts.Add(cut);
+        Select(null);
+        Timeline.SelectedCut = cut;
+        Timeline.InvalidateVisual();
+        OnTimelineEdited();
+    }
+
+    void DeleteCut_Click(object sender, RoutedEventArgs e) => DeleteCut();
+
+    void DeleteCut()
+    {
+        if (Timeline.SelectedCut is not CutRange cut)
+            return;
+        Checkpoint($"uncut-{Guid.NewGuid()}");
+        _edit.Cuts.Remove(cut);
+        Timeline.SelectedCut = null;
+        Timeline.InvalidateVisual();
+        OnTimelineEdited();
+    }
+
+    /// <summary>The selected cut's times in the side panel, or nothing when no cut is selected.</summary>
+    void ShowCut()
+    {
+        if (Timeline.SelectedCut is not CutRange cut || !_edit.Cuts.Contains(cut))
+        {
+            CutPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        CutPanel.Visibility = Visibility.Visible;
+        CutText.Text = $"{VideoTimeline.FormatTime(cut.Start)} – {VideoTimeline.FormatTime(cut.End)}  ({VideoTimeline.FormatTime(cut.End - cut.Start)}) is left out.";
     }
 
     void TrimStartHere_Click(object sender, RoutedEventArgs e) => TrimStartHere();
@@ -487,6 +564,8 @@ public partial class VideoEditorWindow : Window
         Checkpoint($"trim-{Guid.NewGuid()}");
         _edit.TrimStart = TimeSpan.Zero;
         _edit.TrimEnd = null;
+        _edit.Cuts.Clear();
+        Timeline.SelectedCut = null;
         Timeline.InvalidateVisual();
         OnTimelineEdited();
     }
@@ -523,6 +602,7 @@ public partial class VideoEditorWindow : Window
         to.Push(_edit.ToJson());
         _edit = VideoEdit.FromJson(from.Pop());
         _checkpointKey = null;
+        Timeline.SelectedCut = null;
         Rebuild();
         ScheduleSave();
     }
@@ -550,7 +630,17 @@ public partial class VideoEditorWindow : Window
 
     async void Export_Click(object sender, RoutedEventArgs e) => await ExportAsync();
 
-    async Task ExportAsync()
+    void GifButton_Click(object sender, RoutedEventArgs e)
+    {
+        GifMenu.PlacementTarget = GifButton;
+        GifMenu.IsOpen = true;
+    }
+
+    async void ExportGif_Click(object sender, RoutedEventArgs e) =>
+        await ExportAsync(gifWidth: int.Parse((string)((FrameworkElement)sender).Tag));
+
+    /// <summary>Exports the edited video as an MP4, or as a GIF at most <paramref name="gifWidth"/> pixels wide.</summary>
+    async Task ExportAsync(int? gifWidth = null)
     {
         if (_export is not null || _duration <= TimeSpan.Zero)
             return;
@@ -558,16 +648,21 @@ public partial class VideoEditorWindow : Window
         CommitTimes();
         SaveEdits();
 
-        var start = _edit.TrimStart;
-        var end = TrimEnd;
+        var parts = _edit.KeptParts(_duration);
+        if (parts.Count == 0)
+        {
+            ShowExportBar(exporting: false, "Everything is cut out: put a cut back or change the trim first.", failed: true);
+            return;
+        }
         // Text is drawn here, on the UI thread, exactly as the preview draws it; the frames are then made on a worker.
-        var texts = _edit.Texts.Where(t => !string.IsNullOrWhiteSpace(t.Text) && t.End > start && t.Start < end)
+        var texts = _edit.Texts.Where(t => !string.IsNullOrWhiteSpace(t.Text) && parts.Any(p => t.End > p.Start && t.Start < p.End))
             .Select(OverlayTextElement.Render).ToList();
-        string destination = CaptureLibrary.NewPath(DateTime.Now, "_edited.mp4");
+        bool gif = gifWidth is not null;
+        string destination = CaptureLibrary.NewPath(DateTime.Now, gif ? "_edited.gif" : "_edited.mp4");
 
         _export = new CancellationTokenSource();
         ShowExportBar(exporting: true, "Exporting…");
-        ExportButton.IsEnabled = false;
+        ExportButton.IsEnabled = GifButton.IsEnabled = false;
         var progress = new Progress<double>(p =>
         {
             ExportProgress.Value = p;
@@ -578,9 +673,13 @@ public partial class VideoEditorWindow : Window
         {
             Directory.CreateDirectory(CaptureLibrary.Folder);
             var token = _export.Token;
-            await Task.Run(() => VideoExporter.Export(_path, destination, start, end, texts, progress, token), token);
+            if (gifWidth is int width)
+                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token), token);
+            else
+                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token), token);
             _exported = destination;
-            ShowExportBar(exporting: false, $"Saved as {Path.GetFileName(destination)}  ·  {stopwatch.Elapsed.TotalSeconds:0} s");
+            string size = gif ? $"  ·  {new FileInfo(destination).Length / 1024.0 / 1024.0:0.0} MB" : "";
+            ShowExportBar(exporting: false, $"Saved as {Path.GetFileName(destination)}{size}  ·  {stopwatch.Elapsed.TotalSeconds:0} s");
             CaptureLibrary.NotifyChanged();
         }
         catch (OperationCanceledException)
@@ -595,7 +694,7 @@ public partial class VideoEditorWindow : Window
         {
             _export.Dispose();
             _export = null;
-            ExportButton.IsEnabled = true;
+            ExportButton.IsEnabled = GifButton.IsEnabled = true;
         }
     }
 
@@ -667,12 +766,17 @@ public partial class VideoEditorWindow : Window
             case Key.Delete or Key.Back: DeleteSelected(); break;
             case Key.I when modifiers == ModifierKeys.None: TrimStartHere(); break;
             case Key.O when modifiers == ModifierKeys.None: TrimEndHere(); break;
+            case Key.X when modifiers == ModifierKeys.None: CutHere(); break;
             case Key.Home: Pause(); SeekTo(_edit.TrimStart); break;
             case Key.End: Pause(); SeekTo(TrimEnd); break;
             // A frame at a time, or a second with Shift.
             case Key.Left: Pause(); SeekTo(_position - Step(modifiers)); break;
             case Key.Right: Pause(); SeekTo(_position + Step(modifiers)); break;
-            case Key.Escape: Select(null); break;
+            case Key.Escape:
+                Select(null);
+                Timeline.SelectedCut = null;
+                ShowCut();
+                break;
             default: handled = false; break;
         }
         e.Handled = handled;

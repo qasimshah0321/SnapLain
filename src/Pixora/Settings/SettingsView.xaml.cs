@@ -19,6 +19,7 @@ public partial class SettingsView : UserControl
         Loaded += (_, _) => Refresh();
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
         _meterTimer.Tick += (_, _) => UpdateMeters();
+        UpdateService.AvailableChanged += () => Dispatcher.Invoke(ShowUpdates);
         IsVisibleChanged += (_, _) => { if (IsVisible) StartMeters(); else StopMeters(); };
         Unloaded += (_, _) => StopMeters();
     }
@@ -36,6 +37,8 @@ public partial class SettingsView : UserControl
         ShowFolder();
         ShowStartup();
         ShowRecording();
+        ShowDelay();
+        ShowUpdates();
         foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
         {
             var configured = AppSettings.Current.GetHotkey(kind);
@@ -184,6 +187,7 @@ public partial class SettingsView : UserControl
         CameraMirrorToggle.IsChecked = AppSettings.Current.CameraMirror;
         _showingRecording = false;
         ShowCameraChoices();
+        ShowMicChoices();
     }
 
     void RecordOption_Changed(object sender, RoutedEventArgs e)
@@ -197,6 +201,7 @@ public partial class SettingsView : UserControl
         AppSettings.Current.CameraMirror = CameraMirrorToggle.IsChecked == true;
         SaveRecordingSettings();
         ShowCameraChoices();
+        ShowMicChoices();
         if ((sender == MicrophoneToggle || sender == SystemSoundToggle) && IsVisible)
             StartMeters();
     }
@@ -207,6 +212,170 @@ public partial class SettingsView : UserControl
             RecordingStatus.Visibility = Visibility.Collapsed;
         else
             SetStatus(RecordingStatus, "The change works now, but couldn't be saved for next time.", warning: true);
+    }
+
+    // ---- microphone ----
+
+    /// <summary>The microphone button under the switch, naming the one chosen.</summary>
+    void ShowMicChoices()
+    {
+        var settings = AppSettings.Current;
+        MicOptions.Visibility = settings.RecordMicrophone ? Visibility.Visible : Visibility.Collapsed;
+        if (!settings.RecordMicrophone)
+            return;
+        var chosen = settings.MicrophoneId is null ? null : ListMicrophones().FirstOrDefault(m => m.Id == settings.MicrophoneId);
+        MicDeviceText.Text = chosen?.Name ?? (settings.MicrophoneId is null
+            ? "Windows default microphone"
+            : "Windows default (the chosen microphone isn't plugged in)");
+    }
+
+    static List<Native.CoreAudio.AudioDevice> ListMicrophones()
+    {
+        try
+        {
+            return Native.CoreAudio.ListDevices(Native.CoreAudio.DataFlow.Capture);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return new();
+        }
+    }
+
+    void MicDevice_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = AppSettings.Current;
+        var menu = new ContextMenu { PlacementTarget = MicDeviceButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void Add(string header, string? id)
+        {
+            var item = new MenuItem { Header = header, IsChecked = settings.MicrophoneId == id };
+            item.Click += (_, _) =>
+            {
+                settings.MicrophoneId = id;
+                SaveRecordingSettings();
+                ShowMicChoices();
+                if (IsVisible)
+                    StartMeters(); // the level meter now listens to the new one
+            };
+            menu.Items.Add(item);
+        }
+        Add("Windows default microphone", null);
+        var microphones = ListMicrophones();
+        if (microphones.Count > 0)
+            menu.Items.Add(new Separator());
+        foreach (var mic in microphones)
+            Add(mic.Name, mic.Id);
+        menu.IsOpen = true;
+    }
+
+    // ---- delayed capture ----
+
+    static string Seconds(int seconds) => $"{seconds} second{(seconds == 1 ? "" : "s")}";
+
+    void ShowDelay() => DelayText.Text = Seconds(AppSettings.Current.CaptureDelaySeconds);
+
+    void DelayButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = DelayButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (int seconds in AppSettings.CaptureDelayChoices)
+        {
+            var item = new MenuItem { Header = Seconds(seconds), IsChecked = AppSettings.Current.CaptureDelaySeconds == seconds };
+            item.Click += (_, _) =>
+            {
+                AppSettings.Current.CaptureDelaySeconds = seconds;
+                AppSettings.Current.Save();
+                ShowDelay();
+                Host?.ShowCaptureDelay();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    // ---- updates ----
+
+    bool _showingUpdates;
+    CancellationTokenSource? _installing;
+
+    void ShowUpdates()
+    {
+        _showingUpdates = true;
+        AutoUpdateToggle.IsChecked = AppSettings.Current.CheckForUpdates;
+        _showingUpdates = false;
+        string version = UpdateService.Current.ToString(3);
+        if (!UpdateService.CanUpdate)
+        {
+            AutoUpdateToggle.IsEnabled = CheckUpdatesButton.IsEnabled = false;
+            VersionText.Text = $"Version {version}. The Microsoft Store keeps this Pixora up to date.";
+            return;
+        }
+        VersionText.Text = $"Version {version}. Once a day, Pixora asks GitHub whether a newer version is out, " +
+                           "and offers to install it. Nothing about you or your PC is sent.";
+        if (_installing is not null)
+            return;
+        if (UpdateService.Available is UpdateInfo update)
+        {
+            SetStatus(UpdateStatus, $"Pixora {update.Version.ToString(3)} is available.", warning: false);
+            InstallUpdateButton.Content = $"Download and install {update.Version.ToString(3)}";
+            InstallUpdateButton.Visibility = Visibility.Visible;
+        }
+        else
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+    }
+
+    void AutoUpdate_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showingUpdates)
+            return;
+        AppSettings.Current.CheckForUpdates = AutoUpdateToggle.IsChecked == true;
+        AppSettings.Current.Save();
+    }
+
+    async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        SetStatus(UpdateStatus, "Checking…", warning: false);
+        try
+        {
+            if (await UpdateService.CheckAsync() is null)
+                SetStatus(UpdateStatus, $"You have the latest version ({UpdateService.Current.ToString(3)}).", warning: false);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException
+                                       or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            SetStatus(UpdateStatus, "Couldn't reach GitHub to check for updates. Check your internet connection and try again.", warning: true);
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (UpdateService.Available is not UpdateInfo update || _installing is not null)
+            return;
+        _installing = new CancellationTokenSource();
+        InstallUpdateButton.IsEnabled = false;
+        string version = update.Version.ToString(3);
+        var progress = new Progress<double>(p => SetStatus(UpdateStatus, $"Downloading Pixora {version}…  {p:P0}", warning: false));
+        try
+        {
+            SetStatus(UpdateStatus, $"Downloading Pixora {version}…", warning: false);
+            await UpdateService.DownloadAndStartAsync(update, progress, _installing.Token);
+            SetStatus(UpdateStatus, "Starting the setup. Pixora closes so it can be updated.", warning: false);
+            Host?.ExitApplication();
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException
+                                       or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
+        {
+            SetStatus(UpdateStatus, $"The update couldn't be installed: {ex.Message}", warning: true);
+        }
+        finally
+        {
+            _installing.Dispose();
+            _installing = null;
+            InstallUpdateButton.IsEnabled = true;
+        }
     }
 
     // ---- camera ----
@@ -279,7 +448,7 @@ public partial class SettingsView : UserControl
         bool mic = AppSettings.Current.RecordMicrophone, sound = AppSettings.Current.RecordSystemSound;
         if (mic || sound)
         {
-            _meters = new Capture.Recording.AudioMixer(mic, sound, _meterProblems);
+            _meters = new Capture.Recording.AudioMixer(mic, sound, _meterProblems, AppSettings.Current.MicrophoneId);
             _meters.Start();
             _meterTimer.Start();
         }
