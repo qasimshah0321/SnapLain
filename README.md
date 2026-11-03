@@ -29,7 +29,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 
 **Capture**
 - All-in-one capture: the screen freezes, drag to select a region or click to grab the highlighted window
-- Fullscreen (all monitors) and 3-second delayed capture
+- Fullscreen (all monitors) and delayed capture: wait 1, 2, 3, 5 or 10 seconds (Settings › Delayed capture) to open a
+  menu first. A countdown badge shows in the corner without taking the focus, and is left out of the shot; Esc calls it off
+- **Copy text from the screen** (main window or tray): drag over any text, even in a picture or a paused video, and it
+  goes to the clipboard. Read offline by the OCR engine built into Windows, in the languages installed in Windows
 - Scrolling capture: pick the area that scrolls (or a window); Pixora scrolls it with the mouse wheel and stitches one tall image.
   Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
 - Global capture shortcut, **Ctrl+Shift+X** by default, and recording shortcut, **Ctrl+Alt+R** (change them in Settings)
@@ -40,7 +43,8 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   system sound and camera are on, **Record** (Enter) and **Cancel** (Esc). Drag again to change the area.
 - **Settings › Screen recording**: switch **Microphone** (your voice), **System sound** (what the PC plays) and the
   **3-second countdown** on or off. Each sound source has a **live level meter**, so you can check your voice is picked
-  up; a missing or blocked device says so under its switch
+  up; a missing or blocked device says so under its switch. **Choose the microphone** when there are several (a headset,
+  a USB mic); if it's unplugged, recordings use the Windows default instead
 - **Camera** (Settings › Screen recording › Camera): your laptop camera in a **bubble on the video**, with
   **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
   - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
@@ -67,25 +71,35 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - A **timeline** shows each text as a bar: drag it to change when the text shows, or drag its ends; edges snap to
   the playhead. Exact times can be typed too
 - **Trim**: drag the yellow handles of the video track, or press **I** / **O** to start or end at the playhead
+- **Cut out** a part in the middle: **Cut out** (X) marks a section from the playhead in red on the video track; drag
+  its ends or the whole section to fit, and **Del** puts it back. Playback jumps over cuts, so you hear and see the
+  video as it will be exported
 - Play/pause (Space), step a frame (← →, Shift for a second), undo/redo (Ctrl+Z / Ctrl+Y); edits are kept, so
   closing and reopening the editor carries on where you left off
 - **Export video** (Ctrl+E) writes a new `…_edited.mp4` next to the recording, which is never changed. The preview
   and the export draw the text the same way, so the video looks exactly like the editor. Exporting runs faster than
   real time on the graphics card's encoder, with a progress bar and Cancel
+- **Export GIF**: the edited video (trim, cuts and text) as an animated GIF that loops, Small (480 px), Medium (800 px),
+  Large (1280 px) or full size, at 12 frames a second and without sound. Each frame has its own 255-colour palette and
+  only what changed is stored, so screen recordings stay small
 
 **Runs in the background**
 - Closing the window keeps Pixora in the notification area (system tray) with the shortcut still active.
-  Click the tray icon to reopen it; right-click for Capture / Scrolling / Fullscreen / Delayed / Record screen, the screenshot
+  Click the tray icon to reopen it; right-click for Capture / Scrolling / Copy text / Fullscreen / Delayed / Record screen, the screenshot
   folder, Settings and **Exit Pixora**
 - Only one Pixora runs at a time: launching it again brings the running one to the front
 
 **Settings** (main window › Settings, stored in `%AppData%\Pixora\settings.json`)
 - Capture and record-screen shortcuts: click a box and press a new combination (needs Ctrl/Alt/Shift/Win, except
   F1–F24, Print Screen, Pause and Scroll Lock); shortcuts already taken by another app, or by the other action, are refused
-- Screen recording: microphone, system sound and countdown on/off, with live level meters
+- Delayed capture: how long it waits
+- Screen recording: microphone (and which one), system sound and countdown on/off, with live level meters
 - Save location for captures, with an offer to move existing captures to the new folder
 - Start with Windows: Pixora starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
+- Updates: once a day Pixora asks GitHub's public releases API whether a newer version is out (nothing about the user
+  or the PC is sent), says so from the tray, and **Download and install** fetches the setup from the release and runs
+  it. Off switch and **Check now** in Settings; the Microsoft Store package is updated by the Store instead
 
 **Capture history**
 - Every capture is kept automatically in `Pictures\Pixora Screenshots` (or the folder chosen in Settings) as `Pixora_yyyy-MM-dd_HH-mm-ss.png`
@@ -97,7 +111,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - Per-monitor DPI aware, so captures are in physical pixels
 
 **Editor**
-- Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H),
+- Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H), Pen (P),
   Blur/pixelate (B), numbered Step (N), Text (T), Eraser (X), Crop (C). Hold Shift to snap lines to 45° or draw squares and circles.
 - Text is typed right on the picture, in its own font, size and colour: click with Text (T) and type. Click a text
   (or double-click it with Select) to change it in place. Enter keeps it, Shift+Enter adds a line, Esc cancels;
@@ -107,15 +121,25 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   Changes apply as you type, and the next text you add uses the same style
 - Eraser: brush out parts of the markup (arrows, shapes, text, highlights); the screenshot itself stays intact.
   The Width setting picks the brush size; each stroke is one undo step and is kept in .pixora projects
-- 8-colour palette and stroke widths; picking a style while an object is selected restyles that object
+- 8-colour palette and stroke widths; picking a style while an object is selected restyles that object.
+  Click the current colour for **any colour** (the Windows colour dialog) or one **picked from the screenshot**
+- Arrow and Line styles: **straight or curved** (drag the diamond in the middle of a selected line to bend it as much as
+  you like, Shift steps the bend; drag the round end handles to move the ends), **solid, dashed or dotted**, and for arrows
+  a **filled or open head** in four **sizes**, on one end or both. New lines and arrows keep the last style picked
 - Rectangle tool styles: **shape type** (rectangle, rounded rectangle, ellipse, triangle, diamond), **outline**
   colour or no outline, **fill** colour or no fill, **opacity** (10–100%) and **thickness**. The outline and fill
   palettes have 16 colours, **Pick a colour from the screenshot** (an eyedropper: click anywhere on the picture,
   with a preview swatch beside the cursor; Esc or right-click cancels) and **More colours…** for any colour. The
   controls show and change the selected
   shape, or set the style for the next one
+- Pen: draw freehand in the chosen colour and width, smoothed as you go; a click leaves a dot
+- **Image** menu: rotate left or right, flip horizontally or vertically, and **Resize…** (pixels or a percentage,
+  proportions kept unless switched off). The drawn markup is merged into the picture first; Ctrl+Z brings it back
+- **Copy text** (Ctrl+Shift+C): reads the text in the picture offline (blurred areas stay unreadable), copies it and
+  shows it to check or copy part of. Long scrolling captures are read in strips cut between lines
 - Undo/redo (Ctrl+Z / Ctrl+Y), delete the selection (Del), zoom and fit
-- Save as an editable `.pixora` project (Ctrl+S), export PNG/JPEG/BMP (Ctrl+E), copy to clipboard (Ctrl+C)
+- Save as an editable `.pixora` project (Ctrl+S), export PNG/JPEG/BMP or **PDF** (Ctrl+E; A4, long captures carry
+  on over several pages), copy to clipboard (Ctrl+C)
 - Share menu: **Print** (Ctrl+P; long captures continue over several pages), **Email** (new message in the default
   mail program with the image attached; mail apps that can't take attachments directly get the Windows share panel),
   **WhatsApp** (copies the image and opens WhatsApp Desktop, or WhatsApp Web, to paste into a chat) and
@@ -190,17 +214,21 @@ doesn't exist yet); older `SnapIT_*.png` captures keep their names and still app
 
 ```
 src/Pixora/
-  Capture/   ScreenCapture (GDI BitBlt, window enumeration), CaptureOverlay, CaptureService
+  Capture/   ScreenCapture (GDI BitBlt, window enumeration), CaptureOverlay, CaptureService, CountdownWindow,
+             TextRecognition (Windows OCR, read in strips)
   Theme/     PixoraTheme.xaml (palette, icons, control styles), DarkChrome (dark title bar)
   IO/CaptureLibrary   screenshot folder: auto-save naming and history listing
   Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
   Capture/Recording/   ScreenRecorder (GDI frame loop), Mp4Writer (Media Foundation Sink Writer, H.264 + AAC),
                        AudioMixer (WASAPI microphone + loopback), RecordingHud
   VideoEditor/ VideoEditorWindow, VideoTimeline, OverlayTextElement (text drawn for preview and export),
-               VideoExporter (Source Reader decode → text blend → Mp4Writer), VideoEdit (edits, kept in %AppData%)
-  Editor/    AnnotationCanvas (render + input), EditorWindow, UndoStack, Model/ (annotations, document)
-  IO/        ProjectFile (.pixora save/load, export)
-  Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page)
+               VideoExporter (Source Reader decode → text blend → Mp4Writer), VideoEdit (trim, cuts and text, kept in %AppData%),
+               GifExporter + GifWriter (median-cut palettes, changed-pixels-only frames, LZW)
+  Editor/    AnnotationCanvas (render + input), EditorWindow, ResizeWindow, TextResultWindow, UndoStack,
+             Model/ (annotations, document)
+  IO/        ProjectFile (.pixora save/load, export), PdfExport (A4 pages of JPEG slices)
+  Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page),
+             UpdateService (GitHub releases check, download and run the setup)
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
   Native/    P/Invoke declarations; MediaFoundation (Sink Writer) and CoreAudio (WASAPI) COM calls
@@ -211,7 +239,7 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
-- Video editor: arrows and shapes, blur a region, cut out a middle section, zoom, image watermark
-- Choosing the microphone device
+- Video editor: arrows and shapes, blur a region, zoom, image watermark, captions
+- Interface in other languages
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

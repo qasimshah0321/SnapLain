@@ -21,6 +21,22 @@
                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconRedo}" Width="16" Height="16"/>
                     </Button>
                     <Border Width="1" Height="24" Background="{StaticResource BorderBrush}" Margin="12,0"/>
+                    <Button x:Name="GifButton" Style="{StaticResource GhostButton}" Click="GifButton_Click" Margin="0,0,6,0"
+                            ToolTip="Save the edited video as an animated GIF, for chats, docs and bug reports (no sound)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconGif}" Width="16" Height="16"/>
+                            <TextBlock Text="Export GIF" Margin="7,0,5,0"/>
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9"/>
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="GifMenu" Placement="Bottom">
+                                <MenuItem Header="Small (480 px wide)" Tag="480" Click="ExportGif_Click" ToolTip="Smallest file: good for chat"/>
+                                <MenuItem Header="Medium (800 px wide)" Tag="800" Click="ExportGif_Click" ToolTip="Readable text, still a small file"/>
+                                <MenuItem Header="Large (1280 px wide)" Tag="1280" Click="ExportGif_Click" ToolTip="Sharp, bigger file"/>
+                                <MenuItem Header="Full size" Tag="100000" Click="ExportGif_Click" ToolTip="The recording's own size: largest file"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button x:Name="ExportButton" Style="{StaticResource AccentButton}" Click="Export_Click" Padding="14,7"
                             ToolTip="Save a new video with your text and trim; the original recording is kept (Ctrl+E)">
                         <StackPanel Orientation="Horizontal">
@@ -78,6 +94,16 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <TextBlock x:Name="TrimText" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"
                                    Typography.NumeralAlignment="Tabular"/>
+                        <Button Style="{StaticResource GhostButton}" Click="CutHere_Click" Padding="9,5"
+                                ToolTip="Cut out a section from the playhead: then drag its ends on the timeline (X) · Del puts it back">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconCut}" Width="14" Height="14" Margin="0,0,6,0"/>
+                                <TextBlock Text="Cut out"/>
+                                <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                                    <TextBlock Text="X" Foreground="{StaticResource FaintBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
                         <Button Style="{StaticResource GhostButton}" Click="TrimStartHere_Click" Padding="9,5"
                                 ToolTip="Cut everything before the playhead (I)">
                             <StackPanel Orientation="Horizontal">
@@ -97,7 +123,7 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="ResetTrimButton" Style="{StaticResource GhostButton}" Click="ResetTrim_Click" Padding="9,5"
-                                Content="Keep all" ToolTip="Undo the trim: keep the whole recording"/>
+                                Content="Keep all" ToolTip="Undo the trim and the cuts: keep the whole recording"/>
                     </StackPanel>
                 </DockPanel>
                 <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -127,6 +153,26 @@
                                    Text="Add text, then drag it on the video to place it, and drag its bar on the timeline to choose when it shows."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="To trim, drag the yellow handles at the ends of the video track, or press I and O at the playhead."/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
+                                   Text="To take out a part in the middle, press Cut out (X), then drag the red section's ends on the timeline."/>
+                        <Border x:Name="CutPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="12,10" CornerRadius="8"
+                                Background="{StaticResource Surface2Brush}">
+                            <StackPanel>
+                                <TextBlock Text="CUT SELECTED" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock x:Name="CutText" Margin="0,6,0,0" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"/>
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                           Text="Drag its ends or the whole section on the timeline."/>
+                                <Button Style="{StaticResource GhostButton}" Click="DeleteCut_Click" HorizontalAlignment="Left" Margin="-4,8,0,0" Padding="8,5"
+                                        ToolTip="Put this section back in the video (Del)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Put it back"/>
+                                        <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                                            <TextBlock Text="Del" Foreground="{StaticResource FaintBrush}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <StackPanel x:Name="TextPanel" Visibility="Collapsed" Margin="0,18,0,0">

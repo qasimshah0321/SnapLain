@@ -35,6 +35,7 @@ public partial class EditorWindow : Window
     {
         InitializeComponent();
         DarkChrome.Apply(this);
+        WindowFit.ToWorkArea(this);
         _document = document;
         _capturedAt = capturedAt;
         _changedSinceAutoSave = capturedAt is not null;
@@ -56,7 +57,7 @@ public partial class EditorWindow : Window
         };
 
         // Menu icons take their item's text colour; the Icon style's ancestor lookup doesn't reach into the popup.
-        foreach (var item in ShareMenu.Items.OfType<MenuItem>())
+        foreach (var item in ShareMenu.Items.OfType<MenuItem>().Concat(ImageMenu.Items.OfType<MenuItem>()))
             if (item.Icon is System.Windows.Shapes.Path glyph)
                 glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
                     new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
@@ -68,6 +69,7 @@ public partial class EditorWindow : Window
         Surface.ColourPickEnded += UpdateChrome;
         BuildFontMenu();
         BuildShapeMenu();
+        BuildLineMenus();
         ShowStyle();
         Loaded += (_, _) => FitToWindow();
         UpdateChrome();
@@ -148,6 +150,7 @@ public partial class EditorWindow : Window
         {
             EditorTool.Select => Cursors.Arrow,
             EditorTool.Eraser => Cursors.None, // the canvas draws the brush ring
+            EditorTool.Pen => Cursors.Pen,
             _ => Cursors.Cross,
         };
         Surface.InvalidateVisual();
@@ -202,7 +205,7 @@ public partial class EditorWindow : Window
 
     /// <summary>
     /// Shows the text controls for the Text tool or a text, the shape controls for the Rect tool or a
-    /// rectangle, or else the colours and width; each set to the selection's style or the one new marks get.
+    /// rectangle, the line controls for the Line and Arrow tools or a line, or else the colours and width; each set to the selection's style or the one new marks get.
     /// </summary>
     void ShowStyle()
     {
@@ -210,14 +213,22 @@ public partial class EditorWindow : Window
         bool textMode = text is not null || Surface.Tool == EditorTool.Text;
         var shape = Surface.ActiveShape;
         bool shapeMode = !textMode && (shape is not null || Surface.Tool == EditorTool.Rectangle);
+        var line = Surface.ActiveLine;
+        bool lineMode = !textMode && !shapeMode
+            && (line is not null || (Surface.Selected is null && Surface.Tool is EditorTool.Arrow or EditorTool.Line));
         TextStylePanel.Visibility = textMode ? Visibility.Visible : Visibility.Collapsed;
         WidthGroup.Visibility = textMode ? Visibility.Collapsed : Visibility.Visible;
-        ColourLabel.Visibility = textMode ? Visibility.Collapsed : Visibility.Visible; // room for the font controls
+        // Room for the font controls, and for the line controls beside the colours.
+        ColourLabel.Visibility = textMode || lineMode ? Visibility.Collapsed : Visibility.Visible;
+        WidthLabel.Visibility = lineMode ? Visibility.Collapsed : Visibility.Visible;
         ColourGroup.Visibility = shapeMode ? Visibility.Collapsed : Visibility.Visible;
         ShapeStylePanel.Visibility = shapeMode ? Visibility.Visible : Visibility.Collapsed;
+        LineStylePanel.Visibility = lineMode ? Visibility.Visible : Visibility.Collapsed;
         WidthLabel.Text = shapeMode ? "THICKNESS" : "WIDTH";
         if (shapeMode)
             ShowShapeStyle(shape);
+        if (lineMode)
+            ShowLineStyle(line);
         if (!textMode)
             return;
         string font = text?.FontName ?? Surface.CurrentFont;
@@ -530,6 +541,201 @@ public partial class EditorWindow : Window
 
     void OpacityPopup_Closed(object? sender, EventArgs e) => _opacityCheckpointed = false;
 
+    // ---- line style (Line and Arrow tools) -----------------------------------------------
+
+    /// <summary>The bend "Curved" gives a straight line: a gentle arc. The handle in its middle bends it further.</summary>
+    const double DefaultCurve = 0.3;
+
+    static readonly Geometry StraightIcon = Geometry.Parse("M4,20 L20,4");
+    static readonly Geometry CurvedIcon = Geometry.Parse("M4,20 Q4,4 20,4");
+    static readonly Geometry FlipCurveIcon = Geometry.Parse("M4,20 Q20,20 20,4");
+    static readonly Geometry FilledHeadIcon = Geometry.Parse("M3,12 H15 M15,7 L21,12 L15,17 Z");
+    static readonly Geometry OpenHeadIcon = Geometry.Parse("M3,12 H20 M14,6 L20,12 L14,18");
+    static readonly Geometry BothEndsIcon = Geometry.Parse("M8,7 L3,12 L8,17 M3,12 H21 M16,7 L21,12 L16,17");
+
+    static readonly (string Name, double Size)[] HeadSizes = { ("Small", 0.7), ("Medium", 1), ("Large", 1.5), ("Extra large", 2.2) };
+
+    void BuildLineMenus()
+    {
+        AddMenuItem(CurveMenu, "Straight", StraightIcon, "straight", () => ApplyLine(l => l.Bend = 0, () => Surface.CurrentBend = 0));
+        AddMenuItem(CurveMenu, "Curved", CurvedIcon, "curved", () =>
+        {
+            double bend = CurveOf(Surface.ActiveLine?.Bend ?? Surface.CurrentBend);
+            ApplyLine(l => l.Bend = CurveOf(l.Bend), () => Surface.CurrentBend = bend);
+        });
+        AddMenuItem(CurveMenu, "Curve the other way", FlipCurveIcon, null, () =>
+        {
+            double bend = -CurveOf(Surface.ActiveLine?.Bend ?? Surface.CurrentBend);
+            ApplyLine(l => l.Bend = -CurveOf(l.Bend), () => Surface.CurrentBend = bend);
+        });
+        CurveMenu.Items.Add(new Separator());
+        CurveMenu.Items.Add(new MenuItem { Header = "Tip: drag the diamond in the middle of a selected line to bend it", IsEnabled = false });
+
+        foreach (var dash in Enum.GetValues<LineDash>())
+            AddMenuItem(DashMenu, dash.ToString(), DashGeometry, dash, () => ApplyLine(l => l.Dash = dash, () => Surface.CurrentDash = dash), dash);
+
+        AddMenuItem(HeadMenu, "Filled head", FilledHeadIcon, ArrowHead.Filled,
+            () => ApplyArrow(a => a.Head = ArrowHead.Filled, () => Surface.CurrentHead = ArrowHead.Filled));
+        AddMenuItem(HeadMenu, "Open head", OpenHeadIcon, ArrowHead.Open,
+            () => ApplyArrow(a => a.Head = ArrowHead.Open, () => Surface.CurrentHead = ArrowHead.Open));
+        HeadMenu.Items.Add(new Separator());
+        foreach (var (name, size) in HeadSizes)
+            AddMenuItem(HeadMenu, $"{name} head", null, size, () => ApplyArrow(a => a.HeadSize = size, () => Surface.CurrentHeadSize = size));
+        HeadMenu.Items.Add(new Separator());
+        AddMenuItem(HeadMenu, "Heads on both ends", BothEndsIcon, "both", () =>
+        {
+            bool both = !((Surface.ActiveLine as ArrowAnnotation)?.BothEnds ?? Surface.CurrentBothEnds);
+            ApplyArrow(a => a.BothEnds = both, () => Surface.CurrentBothEnds = both);
+        });
+    }
+
+    /// <summary>A curved bend: the line's own if it has one, else the default arc (so flipping a straight line curves it).</summary>
+    static double CurveOf(double bend) => Math.Abs(bend) > 0.005 ? bend : DefaultCurve;
+
+    // The dash icon is drawn with the menu item's own dash pattern; its geometry is just a line.
+    static readonly Geometry DashGeometry = Geometry.Parse("M2,9 L16,9");
+
+    void AddMenuItem(ContextMenu menu, string header, Geometry? icon, object? tag, Action click, LineDash? dash = null)
+    {
+        var item = new MenuItem { Header = header, Tag = tag };
+        if (icon is not null)
+        {
+            var glyph = new System.Windows.Shapes.Path { Style = (Style)FindResource("Icon"), Data = icon, Width = 16, Height = 16 };
+            if (dash is LineDash d)
+            {
+                glyph.Stretch = Stretch.None;
+                glyph.StrokeDashArray = DashArray(d);
+                glyph.StrokeDashCap = PenLineCap.Round;
+            }
+            glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
+            if (icon == FilledHeadIcon)
+                glyph.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(MenuItem.Foreground)) { Source = item });
+            item.Icon = glyph;
+        }
+        item.Click += (_, _) => click();
+        menu.Items.Add(item);
+    }
+
+    static DoubleCollection DashArray(LineDash dash) => dash switch
+    {
+        LineDash.Dashed => new DoubleCollection { 2, 2.5 },
+        LineDash.Dotted => new DoubleCollection { 0, 2 },
+        _ => new DoubleCollection(),
+    };
+
+    /// <summary>Whether the line controls are for an arrow: the selected one, or the Arrow tool's next one.</summary>
+    bool ArrowContext => Surface.ActiveLine is ArrowAnnotation || (Surface.ActiveLine is null && Surface.Tool == EditorTool.Arrow);
+
+    /// <summary>Sets the line controls to the selected line or arrow, or to what new ones get.</summary>
+    void ShowLineStyle(LineAnnotation? line)
+    {
+        if (line is not null)
+        {
+            SetColor(line.ColorArgb);
+            ShowWidth(line.StrokeWidth);
+        }
+        double bend = line?.Bend ?? Surface.CurrentBend;
+        bool curved = Math.Abs(bend) > 0.005;
+        CurveIcon.Data = !curved ? StraightIcon : bend > 0 ? CurvedIcon : FlipCurveIcon;
+        CurveButton.ToolTip = curved ? "Curved · drag the diamond in the middle of a selected line to bend it" : "Straight";
+
+        var dash = line?.Dash ?? Surface.CurrentDash;
+        DashIcon.Data = DashGeometry;
+        DashIcon.StrokeDashArray = DashArray(dash);
+        DashIcon.StrokeDashCap = PenLineCap.Round;
+        DashButton.ToolTip = $"Line style: {dash}";
+
+        bool arrow = ArrowContext;
+        HeadButton.Visibility = arrow ? Visibility.Visible : Visibility.Collapsed;
+        if (!arrow)
+            return;
+        var a = line as ArrowAnnotation;
+        var head = a?.Head ?? Surface.CurrentHead;
+        bool both = a?.BothEnds ?? Surface.CurrentBothEnds;
+        HeadIcon.Data = both ? BothEndsIcon : head == ArrowHead.Filled ? FilledHeadIcon : OpenHeadIcon;
+        if (head == ArrowHead.Filled && !both)
+            HeadIcon.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(HeadIcon.Stroke)) { Source = HeadIcon });
+        else
+            HeadIcon.ClearValue(System.Windows.Shapes.Shape.FillProperty);
+        double size = a?.HeadSize ?? Surface.CurrentHeadSize;
+        string sizeName = HeadSizes.MinBy(s => Math.Abs(s.Size - size)).Name;
+        HeadButton.ToolTip = $"Arrow head: {(head == ArrowHead.Filled ? "filled" : "open")}, {sizeName.ToLowerInvariant()}{(both ? ", both ends" : "")}";
+    }
+
+    void ApplyLine(Action<LineAnnotation> change, Action setDefault)
+    {
+        setDefault();
+        Surface.ApplyLineStyle(change);
+        ShowStyle();
+    }
+
+    void ApplyArrow(Action<ArrowAnnotation> change, Action setDefault) =>
+        ApplyLine(l => { if (l is ArrowAnnotation a) change(a); }, setDefault);
+
+    void CurveButton_Click(object sender, RoutedEventArgs e)
+    {
+        bool curved = (Surface.ActiveLine?.IsCurved) ?? Math.Abs(Surface.CurrentBend) > 0.005;
+        foreach (var item in CurveMenu.Items.OfType<MenuItem>())
+            item.IsChecked = item.Tag as string == (curved ? "curved" : "straight");
+        OpenMenu(CurveMenu, CurveButton);
+    }
+
+    void DashButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dash = Surface.ActiveLine?.Dash ?? Surface.CurrentDash;
+        foreach (var item in DashMenu.Items.OfType<MenuItem>())
+            item.IsChecked = item.Tag is LineDash d && d == dash;
+        OpenMenu(DashMenu, DashButton);
+    }
+
+    void HeadButton_Click(object sender, RoutedEventArgs e)
+    {
+        var arrow = Surface.ActiveLine as ArrowAnnotation;
+        var head = arrow?.Head ?? Surface.CurrentHead;
+        double size = arrow?.HeadSize ?? Surface.CurrentHeadSize;
+        bool both = arrow?.BothEnds ?? Surface.CurrentBothEnds;
+        double nearest = HeadSizes.MinBy(s => Math.Abs(s.Size - size)).Size;
+        foreach (var item in HeadMenu.Items.OfType<MenuItem>())
+            item.IsChecked = item.Tag switch
+            {
+                ArrowHead h => h == head,
+                double s => s == nearest,
+                "both" => both,
+                _ => false,
+            };
+        OpenMenu(HeadMenu, HeadButton);
+    }
+
+    static void OpenMenu(ContextMenu menu, FrameworkElement target)
+    {
+        menu.PlacementTarget = target;
+        menu.IsOpen = true;
+    }
+
+    // ---- more colours (any tool) ---------------------------------------------------------
+
+    void MoreColours_Click(object sender, MouseButtonEventArgs e) => OpenMenu(MoreColoursMenu, CurrentSwatch);
+
+    void CustomColour_Click(object sender, RoutedEventArgs e)
+    {
+        if (PickCustomColour(Surface.CurrentColor) is uint colour)
+            UseColour(colour);
+    }
+
+    void PickColour_Click(object sender, RoutedEventArgs e)
+    {
+        Surface.BeginColourPick(UseColour);
+        StatusText.Text = "Click the picture to pick a colour   ·   Esc or right-click cancels";
+    }
+
+    /// <summary>A colour from the dialog or the eyedropper, as if its swatch had been clicked.</summary>
+    void UseColour(uint argb)
+    {
+        SetColor(argb);
+        Surface.ApplyStyleToSelected();
+        ShowStyle();
+    }
+
     /// <summary>Checks the width button for <paramref name="width"/> without applying it.</summary>
     void ShowWidth(double width)
     {
@@ -640,7 +846,7 @@ public partial class EditorWindow : Window
     {
         var dialog = new SaveFileDialog
         {
-            Filter = "PNG image|*.png|JPEG image|*.jpg|Bitmap|*.bmp",
+            Filter = "PNG image|*.png|JPEG image|*.jpg|Bitmap|*.bmp|PDF document|*.pdf",
             DefaultExt = ".png",
             FileName = Path.GetFileNameWithoutExtension(_projectPath) ?? $"Capture {DateTime.Now:yyyy-MM-dd HHmmss}",
         };
@@ -653,6 +859,79 @@ public partial class EditorWindow : Window
         catch (IOException ex)
         {
             MessageBox.Show(this, $"Couldn't export:\n{ex.Message}", "Pixora", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ---- image: rotate, flip, resize --------------------------------------------------------
+
+    void ImageButton_Click(object sender, RoutedEventArgs e) => OpenMenu(ImageMenu, ImageButton);
+
+    void ImageTransform_Click(object sender, RoutedEventArgs e)
+    {
+        Transform transform = (string)((FrameworkElement)sender).Tag switch
+        {
+            "left" => new RotateTransform(-90),
+            "right" => new RotateTransform(90),
+            "flipH" => new ScaleTransform(-1, 1),
+            _ => new ScaleTransform(1, -1),
+        };
+        ChangePicture(() => _document.Transform(transform));
+    }
+
+    void Resize_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ResizeWindow(_document.PixelWidth, _document.PixelHeight) { Owner = this };
+        if (dialog.ShowDialog() == true && (dialog.NewWidth != _document.PixelWidth || dialog.NewHeight != _document.PixelHeight))
+            ChangePicture(() => _document.Resize(dialog.NewWidth, dialog.NewHeight));
+    }
+
+    /// <summary>A change to the picture itself (one undo step), then the view fitted to its new size.</summary>
+    void ChangePicture(Action change)
+    {
+        _undo.Push(_document.Snapshot());
+        change();
+        Surface.Refresh();
+        OnDocumentChanged();
+        Dispatcher.BeginInvoke(FitToWindow, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    // ---- copy text (OCR) ------------------------------------------------------------------
+
+    void CopyText_Click(object sender, RoutedEventArgs e) => _ = CopyTextAsync();
+
+    /// <summary>
+    /// Reads the text in the picture as it looks now (so blurred areas stay unreadable), copies it and shows it
+    /// to check or copy part of.
+    /// </summary>
+    async Task CopyTextAsync()
+    {
+        CopyTextButton.IsEnabled = false;
+        StatusText.Text = "Reading the text in the picture…";
+        try
+        {
+            string text = await Capture.TextRecognition.RecognizeAsync(_document.Flatten());
+            if (text.Length == 0)
+            {
+                StatusText.Text = "No text was found in the picture.";
+                return;
+            }
+            Clipboard.SetText(text);
+            int lines = text.Split('\n').Length;
+            StatusText.Text = $"Copied {lines} line{(lines == 1 ? "" : "s")} of text.";
+            new TextResultWindow(text) { Owner = this }.Show();
+        }
+        catch (Capture.TextRecognition.NoLanguageException ex)
+        {
+            StatusText.Text = "";
+            MessageBox.Show(this, ex.Message, "Pixora", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            StatusText.Text = $"The text couldn't be read: {ex.Message}";
+        }
+        finally
+        {
+            CopyTextButton.IsEnabled = true;
         }
     }
 
@@ -792,8 +1071,10 @@ public partial class EditorWindow : Window
             return;
 
         e.Handled = true;
+        bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         switch (e.Key)
         {
+            case Key.C when ctrl && shift: _ = CopyTextAsync(); break;
             case Key.Z when ctrl: Undo(); break;
             case Key.Y when ctrl: Redo(); break;
             case Key.S when ctrl: Save(); break;
@@ -808,6 +1089,7 @@ public partial class EditorWindow : Window
             case Key.R: SelectTool(EditorTool.Rectangle); break;
             case Key.E: SelectTool(EditorTool.Ellipse); break;
             case Key.H: SelectTool(EditorTool.Highlight); break;
+            case Key.P: SelectTool(EditorTool.Pen); break;
             case Key.B: SelectTool(EditorTool.Pixelate); break;
             case Key.N: SelectTool(EditorTool.Step); break;
             case Key.T: SelectTool(EditorTool.Text); break;

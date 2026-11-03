@@ -18,6 +18,7 @@ public sealed record RenderContext(BitmapSource BaseImage, double PixelsPerDip);
 [JsonDerivedType(typeof(StepAnnotation), "step")]
 [JsonDerivedType(typeof(TextAnnotation), "text")]
 [JsonDerivedType(typeof(EraserAnnotation), "eraser")]
+[JsonDerivedType(typeof(PenAnnotation), "pen")]
 public abstract class Annotation
 {
     /// <summary>Colour as 0xAARRGGBB.</summary>
@@ -88,11 +89,133 @@ public abstract class TwoPointAnnotation : Annotation
     }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<LineDash>))]
+public enum LineDash { Solid, Dashed, Dotted }
+
+[JsonConverter(typeof(JsonStringEnumConverter<ArrowHead>))]
+public enum ArrowHead { Filled, Open }
+
+/// <summary>
+/// A straight or curved line. The curve is a quadratic Bézier whose control point sits <see cref="Bend"/>
+/// times the line's length to the side of its middle; 0 (what older projects hold) is straight.
+/// </summary>
 public class LineAnnotation : TwoPointAnnotation
 {
-    public override void Render(DrawingContext dc, RenderContext ctx) => dc.DrawLine(MakePen(), Start, End);
+    /// <summary>How far the middle bows out, as a fraction of the length; the sign picks the side.</summary>
+    public double Bend { get; set; }
+    public LineDash Dash { get; set; }
 
-    public override bool HitTest(Point p) => DistanceToSegment(p, Start, End) <= StrokeWidth / 2 + 5;
+    public const double MaxBend = 1;
+
+    [JsonIgnore]
+    public bool IsCurved => Math.Abs(Bend) > 0.005;
+
+    /// <summary>The Bézier control point (the middle for a straight line).</summary>
+    [JsonIgnore]
+    public Point Control
+    {
+        get
+        {
+            var v = End - Start;
+            var mid = Start + v / 2;
+            return mid + new Vector(-v.Y, v.X) * Bend;
+        }
+    }
+
+    /// <summary>The point halfway along the curve, where its bend handle sits.</summary>
+    [JsonIgnore]
+    public Point Middle => PointAt(0.5);
+
+    /// <summary>Sets the bend so the curve passes through <paramref name="p"/> at its middle.</summary>
+    public void BendThrough(Point p)
+    {
+        var v = End - Start;
+        double lengthSq = v.LengthSquared;
+        if (lengthSq < 1)
+            return;
+        var mid = Start + v / 2;
+        // Middle = mid + normal * Bend / 2, with the normal as long as the line.
+        double bend = 2 * Vector.Multiply(p - mid, new Vector(-v.Y, v.X)) / lengthSq;
+        Bend = Math.Abs(bend) < 0.02 ? 0 : Math.Clamp(bend, -MaxBend, MaxBend); // near straight snaps straight
+    }
+
+    public Point PointAt(double t)
+    {
+        var c = Control;
+        double u = 1 - t;
+        return new Point(u * u * Start.X + 2 * u * t * c.X + t * t * End.X, u * u * Start.Y + 2 * u * t * c.Y + t * t * End.Y);
+    }
+
+    protected IEnumerable<Point> Samples(int count = 32)
+    {
+        for (int i = 0; i <= count; i++)
+            yield return PointAt((double)i / count);
+    }
+
+    public override Rect GetBounds()
+    {
+        if (!IsCurved)
+            return base.GetBounds();
+        var bounds = new Rect(Start, End);
+        foreach (var p in Samples())
+            bounds.Union(p);
+        return bounds;
+    }
+
+    protected Pen MakeLinePen()
+    {
+        var pen = new Pen(MakeBrush(), StrokeWidth)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+            DashCap = PenLineCap.Round,
+            LineJoin = PenLineJoin.Round,
+            // In stroke widths; round caps grow each dash by one width, so the gaps allow for that.
+            DashStyle = Dash switch
+            {
+                LineDash.Dashed => new DashStyle(new[] { 2.0, 2.5 }, 0),
+                LineDash.Dotted => new DashStyle(new[] { 0.0, 2.0 }, 0),
+                _ => DashStyles.Solid,
+            },
+        };
+        pen.Freeze();
+        return pen;
+    }
+
+    /// <summary>The line from <paramref name="from"/> to <paramref name="to"/>, curved through the control point.</summary>
+    protected void DrawStroke(DrawingContext dc, Point from, Point to)
+    {
+        if (!IsCurved)
+        {
+            dc.DrawLine(MakeLinePen(), from, to);
+            return;
+        }
+        var geometry = new StreamGeometry();
+        using (var g = geometry.Open())
+        {
+            g.BeginFigure(from, isFilled: false, isClosed: false);
+            g.QuadraticBezierTo(Control, to, isStroked: true, isSmoothJoin: true);
+        }
+        geometry.Freeze();
+        dc.DrawGeometry(null, MakeLinePen(), geometry);
+    }
+
+    public override void Render(DrawingContext dc, RenderContext ctx) => DrawStroke(dc, Start, End);
+
+    public override bool HitTest(Point p)
+    {
+        double reach = StrokeWidth / 2 + 5;
+        if (!IsCurved)
+            return DistanceToSegment(p, Start, End) <= reach;
+        Point? previous = null;
+        foreach (var point in Samples())
+        {
+            if (previous is Point a && DistanceToSegment(p, a, point) <= reach)
+                return true;
+            previous = point;
+        }
+        return false;
+    }
 
     static double DistanceToSegment(Point p, Point a, Point b)
     {
@@ -105,32 +228,71 @@ public class LineAnnotation : TwoPointAnnotation
     }
 }
 
+/// <summary>A line with a head at its end (or both ends), filled or open, sized by <see cref="HeadSize"/>.</summary>
 public sealed class ArrowAnnotation : LineAnnotation
 {
+    public ArrowHead Head { get; set; }
+    /// <summary>Head size relative to the standard one (which follows the stroke width).</summary>
+    public double HeadSize { get; set; } = 1;
+    public bool BothEnds { get; set; }
+
     public override void Render(DrawingContext dc, RenderContext ctx)
     {
-        var v = End - Start;
-        double length = v.Length;
+        double length = (End - Start).Length;
         if (length < 1)
             return;
-        v /= length;
+        double head = Math.Min(Math.Max(12, StrokeWidth * 3.5) * Math.Clamp(HeadSize, 0.3, 4), length * (BothEnds ? 0.45 : 0.9));
 
-        double head = Math.Min(Math.Max(12, StrokeWidth * 3.5), length);
+        // Each head points along the curve where it ends: from the control point towards the tip.
+        var c = Control;
+        var tipEnd = Direction(c, End, Start);
+        var tipStart = Direction(c, Start, End);
+        // Stop the shaft inside a filled head so the round cap doesn't poke through the tip; an open head
+        // is drawn with lines and meets the shaft at its tip.
+        double inset = Head == ArrowHead.Filled ? head - Math.Min(head * 0.5, StrokeWidth) : 0;
+        DrawStroke(dc, BothEnds ? Start + tipStart * inset : Start, End - tipEnd * inset);
+
+        DrawHead(dc, End, tipEnd, head);
+        if (BothEnds)
+            DrawHead(dc, Start, tipStart, head);
+    }
+
+    /// <summary>The unit direction arriving at <paramref name="tip"/> from <paramref name="from"/>.</summary>
+    static Vector Direction(Point from, Point tip, Point fallback)
+    {
+        var v = tip - from;
+        if (v.Length < 1e-3)
+            v = tip - fallback;
+        v.Normalize();
+        return v;
+    }
+
+    void DrawHead(DrawingContext dc, Point tip, Vector v, double head)
+    {
         var normal = new Vector(-v.Y, v.X) * head * 0.6;
-        var headBase = End - v * head;
-
-        // Stop the shaft inside the head so the round cap doesn't poke through the tip.
-        dc.DrawLine(MakePen(), Start, headBase + v * Math.Min(head * 0.5, StrokeWidth));
-
+        var headBase = tip - v * head;
         var geometry = new StreamGeometry();
         using (var g = geometry.Open())
         {
-            g.BeginFigure(End, isFilled: true, isClosed: true);
-            g.LineTo(headBase + normal, isStroked: true, isSmoothJoin: false);
-            g.LineTo(headBase - normal, isStroked: true, isSmoothJoin: false);
+            bool filled = Head == ArrowHead.Filled;
+            g.BeginFigure(headBase + normal, isFilled: filled, isClosed: filled);
+            g.LineTo(tip, isStroked: true, isSmoothJoin: !filled);
+            g.LineTo(headBase - normal, isStroked: true, isSmoothJoin: !filled);
         }
         geometry.Freeze();
-        dc.DrawGeometry(MakeBrush(), null, geometry);
+        if (Head == ArrowHead.Filled)
+            dc.DrawGeometry(MakeBrush(), null, geometry);
+        else
+            dc.DrawGeometry(null, MakePen(), geometry);
+    }
+
+    public override Rect GetBounds()
+    {
+        var bounds = base.GetBounds();
+        // The heads reach past the line's ends on curves; a little room covers them.
+        if (IsCurved)
+            bounds.Inflate(StrokeWidth, StrokeWidth);
+        return bounds;
     }
 }
 
@@ -344,6 +506,106 @@ public sealed class TextAnnotation : Annotation
         var origin = new Point(X, Y);
         dc.DrawGeometry(null, halo, text.BuildGeometry(origin));
         dc.DrawText(text, origin);
+    }
+}
+
+/// <summary>
+/// A freehand pen stroke in <see cref="Annotation.ColorArgb"/> at <see cref="Annotation.StrokeWidth"/>, drawn as a
+/// smooth curve through the points the mouse passed.
+/// </summary>
+public sealed class PenAnnotation : Annotation
+{
+    public List<Point> Points { get; set; } = new();
+
+    Geometry? _path;
+
+    public void AddPoint(Point p)
+    {
+        Points.Add(p);
+        _path = null;
+    }
+
+    /// <summary>
+    /// The stroke: quadratic curves from midpoint to midpoint, with each recorded point as the control point,
+    /// which smooths the corners of the mouse's path without leaving it.
+    /// </summary>
+    Geometry GetPath()
+    {
+        if (_path is not null)
+            return _path;
+        var path = new StreamGeometry();
+        using (var g = path.Open())
+        {
+            g.BeginFigure(Points[0], isFilled: false, isClosed: false);
+            if (Points.Count == 2)
+                g.LineTo(Points[1], isStroked: true, isSmoothJoin: true);
+            for (int i = 1; i < Points.Count - 1; i++)
+            {
+                var mid = new Point((Points[i].X + Points[i + 1].X) / 2, (Points[i].Y + Points[i + 1].Y) / 2);
+                g.QuadraticBezierTo(Points[i], i == Points.Count - 2 ? Points[i + 1] : mid, isStroked: true, isSmoothJoin: true);
+            }
+        }
+        path.Freeze();
+        return _path = path;
+    }
+
+    public override Rect GetBounds()
+    {
+        if (Points.Count == 0)
+            return Rect.Empty;
+        var bounds = new Rect(Points[0], Points[0]);
+        foreach (var p in Points)
+            bounds.Union(p);
+        return bounds;
+    }
+
+    public override void Offset(double dx, double dy)
+    {
+        for (int i = 0; i < Points.Count; i++)
+            Points[i] = new Point(Points[i].X + dx, Points[i].Y + dy);
+        _path = null;
+    }
+
+    public override void Render(DrawingContext dc, RenderContext ctx)
+    {
+        if (Points.Count == 0)
+            return;
+        if (Points.Count == 1)
+        {
+            // A click leaves a dot.
+            dc.DrawEllipse(MakeBrush(), null, Points[0], StrokeWidth / 2, StrokeWidth / 2);
+            return;
+        }
+        dc.DrawGeometry(null, MakePen(), GetPath());
+    }
+
+    public override bool HitTest(Point p)
+    {
+        double reach = StrokeWidth / 2 + 5;
+        if (Points.Count == 1)
+            return (p - Points[0]).Length <= reach;
+        for (int i = 1; i < Points.Count; i++)
+            if (DistanceToSegment(p, Points[i - 1], Points[i]) <= reach)
+                return true;
+        return false;
+    }
+
+    static double DistanceToSegment(Point p, Point a, Point b)
+    {
+        var ab = b - a;
+        double lengthSq = ab.LengthSquared;
+        if (lengthSq < 1e-6)
+            return (p - a).Length;
+        double t = Math.Clamp(Vector.Multiply(p - a, ab) / lengthSq, 0, 1);
+        return (p - (a + t * ab)).Length;
+    }
+
+    public override Annotation Clone()
+    {
+        var copy = (PenAnnotation)MemberwiseClone();
+        copy.Points = new List<Point>(Points);
+        copy._path = null;
+        return copy;
     }
 }
 

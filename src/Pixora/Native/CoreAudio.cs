@@ -68,6 +68,116 @@ internal static unsafe class CoreAudio
         }
     }
 
+    public sealed record AudioDevice(string Id, string Name);
+
+    const uint DEVICE_STATE_ACTIVE = 0x1;
+    const uint STGM_READ = 0;
+    const ushort VT_LPWSTR = 31;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROPERTYKEY
+    {
+        public Guid FormatId;
+        public uint PropertyId;
+    }
+
+    // PKEY_Device_FriendlyName, e.g. "Microphone (Realtek High Definition Audio)".
+    static readonly PROPERTYKEY FriendlyName = new() { FormatId = new("a45c254e-df1c-4efd-8020-67d146a850e0"), PropertyId = 14 };
+
+    [DllImport("ole32.dll")]
+    static extern int PropVariantClear(void* variant);
+
+    /// <summary>The working (plugged in and enabled) devices of one kind, with the names Windows shows for them.</summary>
+    public static List<AudioDevice> ListDevices(DataFlow flow)
+    {
+        var devices = new List<AudioDevice>();
+        Check(CoCreateInstance(CLSID_MMDeviceEnumerator, IntPtr.Zero, CLSCTX_ALL, IID_IMMDeviceEnumerator, out var enumerator));
+        IntPtr collection = IntPtr.Zero;
+        try
+        {
+            // IMMDeviceEnumerator::EnumAudioEndpoints, then IMMDeviceCollection::GetCount and ::Item.
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, int, uint, IntPtr*, int>)Slot(enumerator, 3))(enumerator, (int)flow, DEVICE_STATE_ACTIVE, &collection));
+            uint count;
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)Slot(collection, 3))(collection, &count));
+            for (uint i = 0; i < count; i++)
+            {
+                IntPtr device;
+                if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Slot(collection, 4))(collection, i, &device) < 0)
+                    continue;
+                try
+                {
+                    if (DescribeDevice(device) is AudioDevice described)
+                        devices.Add(described);
+                }
+                finally
+                {
+                    MediaFoundation.Release(ref device);
+                }
+            }
+        }
+        finally
+        {
+            MediaFoundation.Release(ref collection);
+            MediaFoundation.Release(ref enumerator);
+        }
+        return devices;
+    }
+
+    static AudioDevice? DescribeDevice(IntPtr device)
+    {
+        // IMMDevice::GetId, then the friendly name from IMMDevice::OpenPropertyStore › IPropertyStore::GetValue.
+        char* id;
+        if (((delegate* unmanaged[Stdcall]<IntPtr, char**, int>)Slot(device, 5))(device, &id) < 0)
+            return null;
+        string deviceId = new(id);
+        Marshal.FreeCoTaskMem((IntPtr)id);
+
+        string name = deviceId;
+        IntPtr store;
+        if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Slot(device, 4))(device, STGM_READ, &store) >= 0)
+        {
+            byte* variant = stackalloc byte[32]; // PROPVARIANT is 24 bytes on 64-bit Windows
+            new Span<byte>(variant, 32).Clear();
+            var key = FriendlyName;
+            if (((delegate* unmanaged[Stdcall]<IntPtr, PROPERTYKEY*, void*, int>)Slot(store, 5))(store, &key, variant) >= 0)
+            {
+                if (*(ushort*)variant == VT_LPWSTR && *(char**)(variant + 8) is var text && text != null)
+                    name = new string(text);
+                PropVariantClear(variant);
+            }
+            MediaFoundation.Release(ref store);
+        }
+        return new AudioDevice(deviceId, name);
+    }
+
+    /// <summary>The IAudioClient of the device with this ID, or zero if it isn't there any more.</summary>
+    public static IntPtr ActivateClient(string deviceId)
+    {
+        Check(CoCreateInstance(CLSID_MMDeviceEnumerator, IntPtr.Zero, CLSCTX_ALL, IID_IMMDeviceEnumerator, out var enumerator));
+        IntPtr device = IntPtr.Zero;
+        try
+        {
+            fixed (char* id = deviceId)
+            {
+                // IMMDeviceEnumerator::GetDevice; an unplugged device fails, or isn't active.
+                if (((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr*, int>)Slot(enumerator, 5))(enumerator, id, &device) < 0)
+                    return IntPtr.Zero;
+            }
+            uint state;
+            if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)Slot(device, 6))(device, &state) < 0 || state != DEVICE_STATE_ACTIVE)
+                return IntPtr.Zero;
+            IntPtr client;
+            Guid iid = IID_IAudioClient;
+            Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, uint, IntPtr, IntPtr*, int>)Slot(device, 3))(device, &iid, CLSCTX_ALL, IntPtr.Zero, &client));
+            return client;
+        }
+        finally
+        {
+            MediaFoundation.Release(ref device);
+            MediaFoundation.Release(ref enumerator);
+        }
+    }
+
     // ---- IAudioClient ----
 
     public static void Initialize(IntPtr client, uint flags, long bufferDuration, WAVEFORMATEX format) =>

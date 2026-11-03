@@ -8,7 +8,8 @@ namespace Pixora.VideoEditor;
 /// <summary>
 /// The editor's timeline: a time ruler, the video track with trim handles, and one lane per text showing when
 /// it is on screen. Click or drag to move the playhead; drag the yellow handles to trim; drag a text's bar to
-/// move it in time, or its ends to change when it appears and disappears.
+/// move it in time, or its ends to change when it appears and disappears. Sections cut out of the video show as
+/// red hatched blocks on the video track, moved and resized the same way.
 /// </summary>
 public sealed class VideoTimeline : FrameworkElement
 {
@@ -20,11 +21,14 @@ public sealed class VideoTimeline : FrameworkElement
     static readonly Brush CutBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
     static readonly Brush TextBarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x7C, 0x5C, 0xF6)));
     static readonly Brush TextBarDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0x7C, 0x5C, 0xF6)));
+    static readonly Brush CutOutBrush = Frozen(MakeHatch());
+    static readonly Pen CutEdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), 1.5));
 
-    enum Drag { None, Scrub, TrimStart, TrimEnd, Move, ResizeStart, ResizeEnd }
+    enum Drag { None, Scrub, TrimStart, TrimEnd, Move, ResizeStart, ResizeEnd, CutMove, CutStart, CutEnd }
 
     Drag _drag;
     TextOverlay? _dragText;
+    CutRange? _dragCut;
     TimeSpan _grabOffset, _grabLength;
     Point _pressedAt;
     bool _moved;
@@ -45,6 +49,16 @@ public sealed class VideoTimeline : FrameworkElement
         get => _selected;
         set { _selected = value; InvalidateVisual(); }
     }
+
+    CutRange? _selectedCut;
+    public CutRange? SelectedCut
+    {
+        get => _selectedCut;
+        set { _selectedCut = value; InvalidateVisual(); }
+    }
+
+    /// <summary>A cut was clicked (selected), or the selection moved off it (null).</summary>
+    public event Action<CutRange?>? CutSelectionChanged;
 
     /// <summary>The playhead was moved to this time.</summary>
     public event Action<TimeSpan>? Seek;
@@ -119,9 +133,23 @@ public sealed class VideoTimeline : FrameworkElement
         dc.DrawRectangle(KeptBrush, new Pen(TrimBrush, 2), kept);
         DrawGrip(dc, keptLeft, left: true);
         DrawGrip(dc, keptRight, left: false);
+        // Labelled in the first part that's kept, so a cut at the start doesn't cover it.
         var videoLabel = Label("Video", 11.5, (Brush)FindResource("TextBrush"), dip);
-        if (kept.Width > videoLabel.Width + 24)
-            dc.DrawText(videoLabel, new Point(keptLeft + 12, TrackTop + (TrackHeight - videoLabel.Height) / 2));
+        if (Edit.KeptParts(Duration).FirstOrDefault() is var (partStart, partEnd) && X(partEnd) - X(partStart) > videoLabel.Width + 24)
+            dc.DrawText(videoLabel, new Point(X(partStart) + 12, TrackTop + (TrackHeight - videoLabel.Height) / 2));
+
+        // Cut-out sections over the track.
+        foreach (var cut in Edit.Cuts)
+        {
+            var block = CutRect(cut);
+            bool selected = cut == SelectedCut;
+            dc.DrawRectangle(CutOutBrush, selected ? new Pen(Brushes.White, 1.5) : null, block);
+            dc.DrawLine(CutEdgePen, block.TopLeft, block.BottomLeft);
+            dc.DrawLine(CutEdgePen, block.TopRight, block.BottomRight);
+            var name = Label("Cut", 11, Brushes.White, dip);
+            if (block.Width > name.Width + 10)
+                dc.DrawText(name, new Point(block.X + (block.Width - name.Width) / 2, block.Y + (block.Height - name.Height) / 2));
+        }
 
         // Text lanes.
         if (Edit.Texts.Count == 0)
@@ -164,6 +192,24 @@ public sealed class VideoTimeline : FrameworkElement
         dc.DrawGeometry(Brushes.White, null, knob);
     }
 
+    Rect CutRect(CutRange cut)
+    {
+        double left = X(cut.Start), right = Math.Max(left + 3, X(cut.End));
+        return new Rect(left, TrackTop, right - left, TrackHeight);
+    }
+
+    /// <summary>Red diagonal stripes: the part that won't be in the video.</summary>
+    static Brush MakeHatch()
+    {
+        var tile = new DrawingGroup();
+        using (var g = tile.Open())
+        {
+            g.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x90, 0x7F, 0x1D, 0x1D)), null, new Rect(0, 0, 8, 8));
+            g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0xC0, 0xEF, 0x44, 0x44)), 2), new Point(-2, 10), new Point(10, -2));
+        }
+        return new DrawingBrush(tile) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 8, 8), ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.None };
+    }
+
     static void DrawGrip(DrawingContext dc, double x, bool left)
     {
         var grip = new Rect(left ? x - 5 : x - 3, TrackTop - 2, 8, TrackHeight + 4);
@@ -202,8 +248,11 @@ public sealed class VideoTimeline : FrameworkElement
 
     // ---- mouse --------------------------------------------------------------------------------
 
-    (Drag, TextOverlay?) HitTest(Point p)
+    (Drag, TextOverlay?) HitTest(Point p) => HitTest(p, out _);
+
+    (Drag, TextOverlay?) HitTest(Point p, out CutRange? cutHit)
     {
+        cutHit = null;
         for (int i = Edit.Texts.Count - 1; i >= 0; i--)
         {
             var bar = BarOf(i, Edit.Texts[i]);
@@ -218,6 +267,15 @@ public sealed class VideoTimeline : FrameworkElement
                 return (Drag.TrimStart, null);
             if (Math.Abs(p.X - X(TrimEnd)) <= Grip)
                 return (Drag.TrimEnd, null);
+            for (int i = Edit.Cuts.Count - 1; i >= 0; i--)
+            {
+                var block = CutRect(Edit.Cuts[i]);
+                if (p.X < block.Left - Grip / 2 || p.X > block.Right + Grip / 2)
+                    continue;
+                cutHit = Edit.Cuts[i];
+                return (Math.Abs(p.X - block.Left) <= Grip / 2 + 1 ? Drag.CutStart
+                    : Math.Abs(p.X - block.Right) <= Grip / 2 + 1 ? Drag.CutEnd : Drag.CutMove, null);
+            }
         }
         return (Drag.Scrub, null);
     }
@@ -227,10 +285,18 @@ public sealed class VideoTimeline : FrameworkElement
         if (Duration.Ticks <= 0)
             return;
         var p = e.GetPosition(this);
-        (_drag, _dragText) = HitTest(p);
+        (_drag, _dragText) = HitTest(p, out _dragCut);
         _pressedAt = p;
         _moved = false;
-        if (_dragText is not null)
+        if (_dragCut is not null)
+        {
+            SelectedCut = _dragCut;
+            Selected = null;
+            CutSelectionChanged?.Invoke(_dragCut);
+            _grabOffset = TimeAt(p.X) - _dragCut.Start;
+            _grabLength = _dragCut.End - _dragCut.Start;
+        }
+        else if (_dragText is not null)
         {
             Selected = _dragText;
             SelectionChanged?.Invoke(_dragText);
@@ -249,8 +315,8 @@ public sealed class VideoTimeline : FrameworkElement
         if (_drag == Drag.None || !IsMouseCaptured)
         {
             var (hover, _) = HitTest(p);
-            Cursor = hover is Drag.TrimStart or Drag.TrimEnd or Drag.ResizeStart or Drag.ResizeEnd ? Cursors.SizeWE
-                : hover == Drag.Move ? Cursors.Hand : Cursors.Arrow;
+            Cursor = hover is Drag.TrimStart or Drag.TrimEnd or Drag.ResizeStart or Drag.ResizeEnd or Drag.CutStart or Drag.CutEnd ? Cursors.SizeWE
+                : hover is Drag.Move or Drag.CutMove ? Cursors.Hand : Cursors.Arrow;
             return;
         }
         if (!_moved && Math.Abs(p.X - _pressedAt.X) < 3)
@@ -286,6 +352,19 @@ public sealed class VideoTimeline : FrameworkElement
             case Drag.ResizeEnd when _dragText is not null:
                 _dragText.End = Clamp(at, _dragText.Start + min, Duration);
                 break;
+            case Drag.CutMove when _dragCut is not null:
+                var cutStart = Clamp(SnapToPlayhead(TimeAt(p.X) - _grabOffset, X(TimeAt(p.X) - _grabOffset)), TimeSpan.Zero, Duration - _grabLength);
+                _dragCut.Start = cutStart;
+                _dragCut.End = cutStart + _grabLength;
+                break;
+            case Drag.CutStart when _dragCut is not null:
+                _dragCut.Start = Clamp(at, TimeSpan.Zero, _dragCut.End - CutRange.MinimumLength);
+                Seek?.Invoke(_dragCut.Start);
+                break;
+            case Drag.CutEnd when _dragCut is not null:
+                _dragCut.End = Clamp(at, _dragCut.Start + CutRange.MinimumLength, Duration);
+                Seek?.Invoke(_dragCut.End);
+                break;
         }
         Edited?.Invoke();
         InvalidateVisual();
@@ -296,8 +375,15 @@ public sealed class VideoTimeline : FrameworkElement
         // A click on a text that isn't on screen at the playhead shows it.
         if (!_moved && _dragText is not null && (Position < _dragText.Start || Position >= _dragText.End))
             Seek?.Invoke(_dragText.Start);
+        // A click on the track or ruler away from a cut lets go of the cut.
+        if (!_moved && _drag == Drag.Scrub && SelectedCut is not null)
+        {
+            SelectedCut = null;
+            CutSelectionChanged?.Invoke(null);
+        }
         _drag = Drag.None;
         _dragText = null;
+        _dragCut = null;
         ReleaseMouseCapture();
     }
 
@@ -306,9 +392,9 @@ public sealed class VideoTimeline : FrameworkElement
 
     static TimeSpan Clamp(TimeSpan value, TimeSpan min, TimeSpan max) => value < min ? min : value > max ? max : value;
 
-    static Brush Frozen(Brush brush)
+    static T Frozen<T>(T freezable) where T : Freezable
     {
-        brush.Freeze();
-        return brush;
+        freezable.Freeze();
+        return freezable;
     }
 }

@@ -20,6 +20,7 @@ sealed class TrayIcon : IDisposable
     readonly ContextMenu _menu;
     readonly MenuItem _captureItem;
     readonly MenuItem _recordItem;
+    readonly MenuItem _delayedItem;
     string _hoverText = "Pixora";
 
     public TrayIcon(MainWindow main)
@@ -27,6 +28,7 @@ sealed class TrayIcon : IDisposable
         _main = main;
         _captureItem = Item("Capture", "IconCapture", main.CaptureRegion);
         _recordItem = Item("Record screen", "IconRecord", main.RecordScreen);
+        _delayedItem = Item("Capture in 3 seconds", "IconTimer", main.CaptureDelayed);
         _menu = new ContextMenu
         {
             Placement = PlacementMode.MousePoint,
@@ -34,8 +36,9 @@ sealed class TrayIcon : IDisposable
             {
                 _captureItem,
                 Item("Scrolling capture", "IconScroll", main.CaptureScrolling),
+                Item("Copy text from screen", "IconOcr", main.CaptureText),
                 Item("Fullscreen", "IconFullscreen", main.CaptureFullscreen),
-                Item("Capture in 3 seconds", "IconTimer", main.CaptureDelayed),
+                _delayedItem,
                 _recordItem,
                 new Separator(),
                 Item("Open Pixora", "IconImage", () => main.ShowFromTray()),
@@ -48,6 +51,8 @@ sealed class TrayIcon : IDisposable
         // A tray menu only closes on an outside click if its window is in the foreground.
         _menu.Opened += (_, _) =>
         {
+            int delay = Settings.AppSettings.Current.CaptureDelaySeconds;
+            _delayedItem.Header = $"Capture in {delay} second{(delay == 1 ? "" : "s")}";
             if (PresentationSource.FromVisual(_menu) is HwndSource source)
                 SetForegroundWindow(source.Handle);
         };

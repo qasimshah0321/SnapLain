@@ -82,6 +82,11 @@ public static class ProjectFile
 
     public static void Export(string path, BitmapSource image)
     {
+        if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            PdfExport.Save(path, image);
+            return;
+        }
         BitmapEncoder encoder = Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = 92 },
