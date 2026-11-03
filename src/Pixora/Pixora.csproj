@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\pixora.ico</ApplicationIcon>
     <RootNamespace>Pixora</RootNamespace>
     <AssemblyName>Pixora</AssemblyName>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
