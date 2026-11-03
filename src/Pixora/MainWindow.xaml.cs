@@ -33,7 +33,6 @@ public partial class MainWindow : Window
 {
     const int CaptureHotkeyId = 0x5058; // "PX"
     const int RecordHotkeyId = 0x5059;
-    const int DelaySeconds = 3;
     const int MaxHistory = 200;
     const int ThumbWidth = 208, ThumbHeight = 128; // 2× the list's 104×64 tile, for high-DPI screens
 
@@ -51,11 +50,34 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Theme.WindowFit.ToWorkArea(this);
         DarkChrome.Apply(this);
         ShowFolder();
+        ShowCaptureDelay();
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
         CaptureLibrary.Changed += () => _ = RefreshCapturesAsync();
         Activated += (_, _) => _ = RefreshCapturesAsync();
+        _ = CheckForUpdatesLaterAsync();
+    }
+
+    /// <summary>
+    /// Once a day, a little after starting, asks GitHub whether a newer Pixora is out; if so, says so from the tray.
+    /// Settings › Updates installs it. Failing to reach GitHub is ignored: the next start tries again.
+    /// </summary>
+    async Task CheckForUpdatesLaterAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20));
+        if (!UpdateService.IsCheckDue)
+            return;
+        try
+        {
+            if (await UpdateService.CheckAsync() is UpdateInfo update)
+                Notify($"Pixora {update.Version.ToString(3)} is available", "Open Settings › Updates to download and install it.");
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException
+                                       or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+        }
     }
 
     /// <summary>The capture shortcut currently registered with Windows; null if none could be.</summary>
@@ -235,7 +257,15 @@ public partial class MainWindow : Window
 
     public void CaptureFullscreen() => _ = RunCapture(async hide => await CaptureService.CaptureFullscreenAsync(hide));
 
-    public void CaptureDelayed() => _ = RunCapture(hide => CaptureService.CaptureInteractiveAsync(hide, DelaySeconds * 1000));
+    public void CaptureDelayed() => _ = RunCapture(hide => CaptureService.CaptureInteractiveAsync(hide, AppSettings.Current.CaptureDelaySeconds));
+
+    /// <summary>Shows the chosen delay on the delayed-capture card (and in the tray menu, which reads it when opened).</summary>
+    public void ShowCaptureDelay()
+    {
+        int seconds = AppSettings.Current.CaptureDelaySeconds;
+        DelayCardTitle.Text = $"In {seconds} s";
+        DelayCard.ToolTip = $"Wait {seconds} second{(seconds == 1 ? "" : "s")}, then capture (open menus first) · change the delay in Settings";
+    }
 
     void Capture_Click(object sender, RoutedEventArgs e) => CaptureRegion();
 
@@ -244,6 +274,8 @@ public partial class MainWindow : Window
     void Fullscreen_Click(object sender, RoutedEventArgs e) => CaptureFullscreen();
 
     void Delayed_Click(object sender, RoutedEventArgs e) => CaptureDelayed();
+
+    void CopyText_Click(object sender, RoutedEventArgs e) => CaptureText();
 
     void Open_Click(object sender, RoutedEventArgs e)
     {
@@ -265,7 +297,7 @@ public partial class MainWindow : Window
         foreach (var editor in previous)
         {
             editor.AutoSave();
-            editor.Hide();
+            CaptureService.HideForCapture(editor);
         }
         bool replaced = false;
         try
@@ -283,7 +315,45 @@ public partial class MainWindow : Window
         {
             if (!replaced)
                 foreach (var editor in previous)
-                    editor.Show();
+                    CaptureService.ShowAfterCapture(editor);
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Copy text from the screen: drag over it (or click a window), and its text goes to the clipboard, read offline
+    /// by Windows' own OCR. No editor opens and nothing is kept in the screenshot folder.
+    /// </summary>
+    public async void CaptureText()
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            if (await CaptureService.CaptureInteractiveAsync(IsVisible ? this : null) is not BitmapSource image)
+                return;
+            string text = await TextRecognition.RecognizeAsync(image);
+            if (text.Length == 0)
+            {
+                Notify("No text found", "Pixora couldn't find any text in that area.");
+                return;
+            }
+            Clipboard.SetText(text);
+            int lines = text.Split('\n').Length;
+            string preview = text.Length > 120 ? text[..117] + "…" : text;
+            Notify($"Copied {lines} line{(lines == 1 ? "" : "s")} of text", preview);
+        }
+        catch (TextRecognition.NoLanguageException ex)
+        {
+            MessageBox.Show(ex.Message, "Pixora", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        {
+            Notify("The text couldn't be read", ex.Message);
+        }
+        finally
+        {
             _busy = false;
         }
     }
@@ -318,7 +388,7 @@ public partial class MainWindow : Window
             return;
         _busy = true;
         bool wasVisible = IsVisible;
-        Hide();
+        CaptureService.HideForCapture(this);
         RecordingHud? hud = null;
         RecordingFrame? frame = null;
         try
@@ -393,7 +463,7 @@ public partial class MainWindow : Window
             frame?.Close();
             _cameraBubble?.EndRecording(); // stays on screen until its × is clicked
             if (wasVisible)
-                Show();
+                CaptureService.ShowAfterCapture(this);
             _busy = false;
         }
     }

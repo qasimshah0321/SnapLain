@@ -7,7 +7,7 @@ using Pixora.Editor.Model;
 
 namespace Pixora.Editor;
 
-public enum EditorTool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Pixelate, Step, Text, Eraser, Crop }
+public enum EditorTool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Pen, Pixelate, Step, Text, Eraser, Crop }
 
 /// <summary>
 /// Draws a <see cref="SnapDocument"/> at 1 DIP per image pixel and turns mouse input into
@@ -25,8 +25,11 @@ public sealed class AnnotationCanvas : FrameworkElement
     Point _down, _last;
     TwoPointAnnotation? _creating;
     EraserAnnotation? _erasing;
+    PenAnnotation? _drawing; // a pen stroke being drawn
     Point? _hover;
     bool _moving, _moved;
+    LineHandle _dragging; // an end or the bend of the selected line being dragged
+    Cursor? _cursorBeforeHandle;
     Rect? _cropRect;
 
     // Colour picking: the next click reports the screenshot's colour there, read from these pixels.
@@ -79,6 +82,13 @@ public sealed class AnnotationCanvas : FrameworkElement
     public bool CurrentOutline { get; set; } = true;
     public double CurrentOpacity { get; set; } = 1;
 
+    // The same for new lines and arrows; the colour and width are CurrentColor and CurrentWidth.
+    public double CurrentBend { get; set; }
+    public LineDash CurrentDash { get; set; }
+    public ArrowHead CurrentHead { get; set; }
+    public double CurrentHeadSize { get; set; } = 1;
+    public bool CurrentBothEnds { get; set; }
+
     Annotation? _selected;
     public Annotation? Selected
     {
@@ -98,7 +108,10 @@ public sealed class AnnotationCanvas : FrameworkElement
     /// <summary>The selected rectangle, whose shape controls show and change.</summary>
     public RectangleAnnotation? ActiveShape => Selected as RectangleAnnotation;
 
-    /// <summary>Raised when <see cref="ActiveText"/> or <see cref="ActiveShape"/> may have changed.</summary>
+    /// <summary>The selected line or arrow, whose line controls show and change.</summary>
+    public LineAnnotation? ActiveLine => Selected as LineAnnotation;
+
+    /// <summary>Raised when <see cref="ActiveText"/>, <see cref="ActiveShape"/> or <see cref="ActiveLine"/> may have changed.</summary>
     public event Action? StyleContextChanged;
 
     /// <summary>Focus moving into this element (the style controls) doesn't end typing.</summary>
@@ -132,6 +145,16 @@ public sealed class AnnotationCanvas : FrameworkElement
         if (checkpoint)
             BeforeChange?.Invoke();
         change(shape);
+        NotifyChanged();
+    }
+
+    /// <summary>Changes the selected line or arrow (one undo step).</summary>
+    public void ApplyLineStyle(Action<LineAnnotation> change)
+    {
+        if (ActiveLine is not { } line)
+            return;
+        BeforeChange?.Invoke();
+        change(line);
         NotifyChanged();
     }
 
@@ -259,6 +282,7 @@ public sealed class AnnotationCanvas : FrameworkElement
         double ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         _document.Render(dc, ppd, _erasing);
         _creating?.Render(dc, new RenderContext(_document.BaseImage, ppd));
+        _drawing?.Render(dc, new RenderContext(_document.BaseImage, ppd));
 
         if (Tool == EditorTool.Eraser && _hover is Point brush)
         {
@@ -267,7 +291,9 @@ public sealed class AnnotationCanvas : FrameworkElement
             dc.DrawEllipse(null, EraserRingInner, brush, radius, radius);
         }
 
-        if (Selected is not null)
+        if (Selected is LineAnnotation line)
+            DrawLineHandles(dc, line);
+        else if (Selected is not null)
         {
             var bounds = Selected.GetBounds();
             bounds.Inflate(4, 4);
@@ -323,6 +349,16 @@ public sealed class AnnotationCanvas : FrameworkElement
         _down = _last = Clamp(e.GetPosition(this));
         e.Handled = true;
 
+        // The selected line's handles work with the drawing tools too, so a new arrow can be bent right away.
+        if (HandlesActive && Selected is LineAnnotation selectedLine
+            && HandleAt(selectedLine, e.GetPosition(this)) is var handle and not LineHandle.None)
+        {
+            _dragging = handle;
+            _moved = false;
+            CaptureMouse();
+            return;
+        }
+
         switch (Tool)
         {
             case EditorTool.Select:
@@ -360,6 +396,14 @@ public sealed class AnnotationCanvas : FrameworkElement
                 CaptureMouse();
                 break;
 
+            case EditorTool.Pen:
+                Selected = null;
+                _drawing = new PenAnnotation { ColorArgb = CurrentColor, StrokeWidth = CurrentWidth };
+                _drawing.AddPoint(_down);
+                CaptureMouse();
+                InvalidateVisual();
+                break;
+
             case EditorTool.Eraser:
                 Selected = null;
                 _erasing = new EraserAnnotation { StrokeWidth = CurrentWidth };
@@ -381,6 +425,17 @@ public sealed class AnnotationCanvas : FrameworkElement
                     shape.Outline = CurrentOutline;
                     shape.Opacity = CurrentOpacity;
                 }
+                if (_creating is LineAnnotation newLine)
+                {
+                    newLine.Bend = CurrentBend;
+                    newLine.Dash = CurrentDash;
+                }
+                if (_creating is ArrowAnnotation arrow)
+                {
+                    arrow.Head = CurrentHead;
+                    arrow.HeadSize = CurrentHeadSize;
+                    arrow.BothEnds = CurrentBothEnds;
+                }
                 _creating.Start = _creating.End = _down;
                 CaptureMouse();
                 break;
@@ -396,10 +451,32 @@ public sealed class AnnotationCanvas : FrameworkElement
             InvalidateVisual();
         }
         if (!IsMouseCaptured)
+        {
+            UpdateHandleCursor(e.GetPosition(this));
             return;
+        }
         var p = Clamp(e.GetPosition(this));
 
-        if (_moving && Selected is not null)
+        if (_dragging != LineHandle.None && Selected is LineAnnotation dragged)
+        {
+            if (!_moved)
+            {
+                BeforeChange?.Invoke();
+                _moved = true;
+            }
+            bool snap = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            switch (_dragging)
+            {
+                case LineHandle.Start: dragged.Start = snap ? Snap(dragged, dragged.End, p) : p; break;
+                case LineHandle.End: dragged.End = snap ? Snap(dragged, dragged.Start, p) : p; break;
+                default:
+                    dragged.BendThrough(p);
+                    if (snap)
+                        dragged.Bend = Math.Round(dragged.Bend * 10) / 10; // Shift steps the bend
+                    break;
+            }
+        }
+        else if (_moving && Selected is not null)
         {
             if (!_moved)
             {
@@ -421,6 +498,10 @@ public sealed class AnnotationCanvas : FrameworkElement
         else if (_erasing is not null && (p - _erasing.Points[^1]).Length >= 1.5)
         {
             _erasing.AddPoint(p);
+        }
+        else if (_drawing is not null && (p - _drawing.Points[^1]).Length >= 1.5)
+        {
+            _drawing.AddPoint(p);
         }
         InvalidateVisual();
     }
@@ -449,7 +530,16 @@ public sealed class AnnotationCanvas : FrameworkElement
             return;
         ReleaseMouseCapture();
 
-        if (_moving)
+        if (_dragging != LineHandle.None)
+        {
+            _dragging = LineHandle.None;
+            if (_moved)
+            {
+                NotifyChanged();
+                StyleContextChanged?.Invoke(); // the line controls show whether it's curved
+            }
+        }
+        else if (_moving)
         {
             _moving = false;
             if (_moved)
@@ -466,6 +556,14 @@ public sealed class AnnotationCanvas : FrameworkElement
                 Add(shape);
             }
             InvalidateVisual();
+        }
+        else if (_drawing is not null)
+        {
+            var stroke = _drawing;
+            _drawing = null;
+            BeforeChange?.Invoke();
+            _document!.Annotations.Add(stroke);
+            NotifyChanged(); // not selected, so the next stroke can start right away without a selection frame
         }
         else if (_erasing is not null)
         {
@@ -576,9 +674,10 @@ public sealed class AnnotationCanvas : FrameworkElement
 
     void OnEditorKey(object sender, KeyEventArgs e)
     {
+        // Esc keeps what was typed, like clicking away; Ctrl+Z takes it back out.
         if (e.Key == Key.Escape)
         {
-            EndTextEdit(commit: false);
+            EndTextEdit(commit: true);
             Focus();
             e.Handled = true;
         }
@@ -730,6 +829,73 @@ public sealed class AnnotationCanvas : FrameworkElement
         EditorTool.Pixelate => new PixelateAnnotation(),
         _ => throw new ArgumentOutOfRangeException(nameof(tool)),
     };
+
+    enum LineHandle { None, Start, End, Bend }
+
+    /// <summary>Screen pixels per image pixel, so handles keep their size at any zoom.</summary>
+    double ZoomScale => LayoutTransform.Value.M11 is > 0 and var s ? s : 1;
+
+    const double HandleRadius = 5.5; // on screen
+
+    bool HandlesActive => !IsPickingColour && Tool is not (EditorTool.Crop or EditorTool.Eraser or EditorTool.Pen);
+
+    LineHandle HandleAt(LineAnnotation line, Point p)
+    {
+        double reach = (HandleRadius + 4) / ZoomScale;
+        if ((p - line.End).Length <= reach)
+            return LineHandle.End;
+        if ((p - line.Start).Length <= reach)
+            return LineHandle.Start;
+        if ((p - line.Middle).Length <= reach)
+            return LineHandle.Bend;
+        return LineHandle.None;
+    }
+
+    /// <summary>A hand over the selected line's handles, so they read as something to drag.</summary>
+    void UpdateHandleCursor(Point p)
+    {
+        bool over = HandlesActive && Selected is LineAnnotation line && HandleAt(line, p) != LineHandle.None;
+        if (over && _cursorBeforeHandle is null)
+        {
+            _cursorBeforeHandle = Cursor;
+            Cursor = Cursors.Hand;
+        }
+        else if (!over && _cursorBeforeHandle is not null)
+        {
+            Cursor = _cursorBeforeHandle;
+            _cursorBeforeHandle = null;
+        }
+    }
+
+    /// <summary>Round handles on the ends to move them, and a diamond in the middle to bend the line.</summary>
+    void DrawLineHandles(DrawingContext dc, LineAnnotation line)
+    {
+        double scale = ZoomScale, r = HandleRadius / scale;
+        var outline = new Pen(SelectionPen.Brush, 1.5 / scale);
+        outline.Freeze();
+        var white = new Pen(Brushes.White, 1.5 / scale);
+        white.Freeze();
+        if (line.IsCurved)
+        {
+            // A faint guide through the bend handle shows what it does.
+            var guide = new Pen(SelectionPen.Brush, 1 / scale) { DashStyle = DashStyles.Dot };
+            guide.Freeze();
+            dc.DrawLine(guide, line.Start, line.Middle);
+            dc.DrawLine(guide, line.Middle, line.End);
+        }
+        foreach (var end in new[] { line.Start, line.End })
+            dc.DrawEllipse(Brushes.White, outline, end, r, r);
+        var m = line.Middle;
+        double d = r * 1.3;
+        var diamond = new StreamGeometry();
+        using (var g = diamond.Open())
+        {
+            g.BeginFigure(new Point(m.X, m.Y - d), isFilled: true, isClosed: true);
+            g.PolyLineTo(new[] { new Point(m.X + d, m.Y), new Point(m.X, m.Y + d), new Point(m.X - d, m.Y) }, true, false);
+        }
+        diamond.Freeze();
+        dc.DrawGeometry(SelectionPen.Brush, white, diamond);
+    }
 
     /// <summary>Shift-drag: lines snap to 45° steps, boxes become squares.</summary>
     static Point Snap(TwoPointAnnotation shape, Point start, Point p)

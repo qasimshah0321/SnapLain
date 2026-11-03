@@ -84,7 +84,7 @@ public sealed class ScreenRecorder
         try
         {
             var problems = new List<string>();
-            using (var audio = new AudioMixer(_microphone, _systemSound, problems))
+            using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId))
             using (var grabber = new FrameGrabber(_area, Width, Height))
             using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels))
             {

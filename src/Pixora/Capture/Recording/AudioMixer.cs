@@ -22,10 +22,11 @@ public sealed class AudioMixer : IDisposable
     long _framesWritten;
 
     /// <param name="problems">Why a requested source couldn't be opened, for telling the user.</param>
-    public AudioMixer(bool microphone, bool systemSound, List<string> problems)
+    /// <param name="microphoneId">The microphone to use; null (or one that's been unplugged) for the Windows default.</param>
+    public AudioMixer(bool microphone, bool systemSound, List<string> problems, string? microphoneId = null)
     {
         if (microphone)
-            _microphone = TryOpen(DataFlow.Capture, Role.Communications, 0, "microphone", problems);
+            _microphone = TryOpen(DataFlow.Capture, Role.Communications, 0, "microphone", problems, microphoneId);
         if (systemSound)
             _systemSound = TryOpen(DataFlow.Render, Role.Console, AUDCLNT_STREAMFLAGS_LOOPBACK, "system sound", problems);
     }
@@ -38,11 +39,11 @@ public sealed class AudioMixer : IDisposable
     /// </summary>
     public (float? Microphone, float? SystemSound) TakeLevels() => (_microphone?.TakePeak(), _systemSound?.TakePeak());
 
-    Source? TryOpen(DataFlow flow, Role role, uint flags, string name, List<string> problems)
+    Source? TryOpen(DataFlow flow, Role role, uint flags, string name, List<string> problems, string? deviceId = null)
     {
         try
         {
-            var source = Source.Open(flow, role, flags);
+            var source = Source.Open(flow, role, flags, deviceId);
             if (source is null)
                 problems.Add($"no {name} device found");
             else
@@ -120,9 +121,11 @@ public sealed class AudioMixer : IDisposable
 
         Source(IntPtr client, IntPtr capture) => (_client, _capture) = (client, capture);
 
-        public static Source? Open(DataFlow flow, Role role, uint flags)
+        public static Source? Open(DataFlow flow, Role role, uint flags, string? deviceId)
         {
-            IntPtr client = ActivateDefaultClient(flow, role);
+            IntPtr client = deviceId is null ? IntPtr.Zero : ActivateClient(deviceId);
+            if (client == IntPtr.Zero)
+                client = ActivateDefaultClient(flow, role);
             if (client == IntPtr.Zero)
                 return null;
             try

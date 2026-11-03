@@ -21,7 +21,16 @@
                     <StackPanel x:Name="ColourGroup" Orientation="Horizontal">
                     <TextBlock x:Name="ColourLabel" Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <Border x:Name="CurrentSwatch" Width="26" Height="26" CornerRadius="13" Margin="0,0,10,0"
-                            BorderBrush="White" BorderThickness="2" ToolTip="Current colour"/>
+                            BorderBrush="White" BorderThickness="2" Cursor="Hand" MouseLeftButtonUp="MoreColours_Click"
+                            ToolTip="Current colour · click for any colour, or one picked from the screenshot">
+                        <Border.ContextMenu>
+                            <ContextMenu x:Name="MoreColoursMenu" Placement="Bottom">
+                                <MenuItem Header="Pick a colour from the screenshot" Click="PickColour_Click"
+                                          ToolTip="Then click anywhere on the picture · Esc or right-click cancels"/>
+                                <MenuItem Header="More colours…" Click="CustomColour_Click"/>
+                            </ContextMenu>
+                        </Border.ContextMenu>
+                    </Border>
                     <Button Style="{StaticResource Swatch}" Tag="#FFE53935" Background="#FFE53935" Click="Color_Click" ToolTip="Red"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FFFB8C00" Background="#FFFB8C00" Click="Color_Click" ToolTip="Orange"/>
                     <Button Style="{StaticResource Swatch}" Tag="#FFFDD835" Background="#FFFDD835" Click="Color_Click" ToolTip="Yellow"/>
@@ -32,9 +41,44 @@
                     <Button Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Background="#FFFFFFFF" Click="Color_Click" ToolTip="White"/>
                     </StackPanel>
 
+                    <!-- Line and arrow: straight or curved, dash pattern, and (arrows) the head's shape, size and ends -->
+                    <StackPanel x:Name="LineStylePanel" Orientation="Horizontal" Visibility="Collapsed">
+                        <Border Width="1" Height="24" Background="{StaticResource BorderBrush}" Margin="8,0,4,0"/>
+                        <Button x:Name="CurveButton" Style="{StaticResource GhostButton}" Click="CurveButton_Click" Padding="5,5"
+                                ToolTip="Straight or curved">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="CurveIcon" Style="{StaticResource Icon}" Width="18" Height="18"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="CurveMenu" Placement="Bottom"/>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button x:Name="DashButton" Style="{StaticResource GhostButton}" Click="DashButton_Click" Padding="5,5"
+                                ToolTip="Line style">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="DashIcon" Style="{StaticResource Icon}" Width="18" Height="18" Stretch="None"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="DashMenu" Placement="Bottom"/>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button x:Name="HeadButton" Style="{StaticResource GhostButton}" Click="HeadButton_Click" Padding="5,5"
+                                ToolTip="Arrow head">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="HeadIcon" Style="{StaticResource Icon}" Width="18" Height="18"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="HeadMenu" Placement="Bottom"/>
+                            </Button.ContextMenu>
+                        </Button>
+                    </StackPanel>
+
                     <!-- Rectangle: each button opens a menu or palette below it -->
                     <StackPanel x:Name="ShapeStylePanel" Orientation="Horizontal" Visibility="Collapsed">
-                        <Button x:Name="ShapeButton" Style="{StaticResource GhostButton}" Click="ShapeButton_Click" Padding="7,5"
+                        <Button x:Name="ShapeButton" Style="{StaticResource GhostButton}" Click="ShapeButton_Click" Padding="7,5" Height="32"
                                 ToolTip="Shape type">
                             <StackPanel Orientation="Horizontal">
                                 <Path x:Name="ShapeIcon" Style="{StaticResource Icon}" Data="{StaticResource ToolRect}" Width="18" Height="18"/>
@@ -44,7 +88,7 @@
                                 <ContextMenu x:Name="ShapeMenu" Placement="Bottom"/>
                             </Button.ContextMenu>
                         </Button>
-                        <Button x:Name="OutlineButton" Style="{StaticResource GhostButton}" Click="OutlineButton_Click" Padding="7,5"
+                        <Button x:Name="OutlineButton" Style="{StaticResource GhostButton}" Click="OutlineButton_Click" Padding="7,5" Height="32"
                                 Margin="4,0,0,0" ToolTip="Outline colour">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="OUTLINE" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -55,7 +99,7 @@
                                 <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="FillButton" Style="{StaticResource GhostButton}" Click="FillButton_Click" Padding="7,5"
+                        <Button x:Name="FillButton" Style="{StaticResource GhostButton}" Click="FillButton_Click" Padding="7,5" Height="32"
                                 ToolTip="Fill colour">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="FILL" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -66,7 +110,7 @@
                                 <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="5,0,0,0"/>
                             </StackPanel>
                         </Button>
-                        <Button x:Name="OpacityButton" Style="{StaticResource GhostButton}" Click="OpacityButton_Click" Padding="7,5"
+                        <Button x:Name="OpacityButton" Style="{StaticResource GhostButton}" Click="OpacityButton_Click" Padding="7,5" Height="32"
                                 ToolTip="Opacity of the whole shape">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="OPACITY" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -115,7 +159,7 @@
 
                     <!-- Text: font, size, bold, italic. Shown for the Text tool and a selected or typed text. -->
                     <StackPanel x:Name="TextStylePanel" Orientation="Horizontal" Visibility="Collapsed">
-                        <Button x:Name="FontButton" Style="{StaticResource GhostButton}" Focusable="False" Click="FontButton_Click"
+                        <Button x:Name="FontButton" Style="{StaticResource GhostButton}" Focusable="False" Click="FontButton_Click" Height="32"
                                 Padding="9,5" ToolTip="Font" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                             <DockPanel Width="104">
                                 <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9"
@@ -130,7 +174,7 @@
                                 ToolTip="Smaller text (Ctrl+[)">
                             <TextBlock Text="A" FontSize="11" FontWeight="SemiBold"/>
                         </Button>
-                        <TextBox x:Name="SizeBox" Width="46" TextAlignment="Center" VerticalContentAlignment="Center" Padding="2,5"
+                        <TextBox x:Name="SizeBox" Width="46" Height="32" TextAlignment="Center" VerticalContentAlignment="Center" Padding="2,0"
                                  ToolTip="Text size in pixels: type a size and press Enter"
                                  KeyDown="SizeBox_KeyDown" LostKeyboardFocus="SizeBox_LostFocus"/>
                         <Button Style="{StaticResource IconButton}" Focusable="False" Click="LargerText_Click"
@@ -162,11 +206,44 @@
                             <TextBlock Text="Save" Margin="7,0,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource GhostButton}" Click="Export_Click" ToolTip="Export a flattened PNG, JPEG or BMP (Ctrl+E)">
+                    <Button Style="{StaticResource GhostButton}" Click="Export_Click" ToolTip="Export a flattened PNG, JPEG, BMP or PDF (Ctrl+E)">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconExport}" Width="16" Height="16"/>
                             <TextBlock Text="Export" Margin="7,0,0,0"/>
                         </StackPanel>
+                    </Button>
+                    <Button x:Name="ImageButton" AutomationProperties.Name="Image" Style="{StaticResource GhostButton}" Click="ImageButton_Click"
+                            ToolTip="Image: rotate, flip or resize the picture" Padding="8,6">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconResize}" Width="16" Height="16" Margin="0,0,5,0"/>
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9"/>
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ImageMenu" Placement="Bottom">
+                                <MenuItem Header="Rotate left" Tag="left" Click="ImageTransform_Click">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconRotateLeft}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Rotate right" Tag="right" Click="ImageTransform_Click">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconRotateRight}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Flip horizontally" Tag="flipH" Click="ImageTransform_Click">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconFlipH}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Flip vertically" Tag="flipV" Click="ImageTransform_Click">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconFlipV}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Header="Resize…" Click="Resize_Click">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconResize}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Header="Drawn markup is merged into the picture (Ctrl+Z undoes it)" IsEnabled="False"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="CopyTextButton" AutomationProperties.Name="Copy text" Style="{StaticResource GhostButton}" Click="CopyText_Click"
+                            ToolTip="Copy text: read the text in the picture and copy it (Ctrl+Shift+C) · works offline" Padding="8,6">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconOcr}" Width="16" Height="16"/>
                     </Button>
                     <Button x:Name="ShareButton" Style="{StaticResource GhostButton}" Click="Share_Click"
                             ToolTip="Print, email or send to WhatsApp">
@@ -239,13 +316,13 @@
                             <TextBlock Text="Select" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Arrow" ToolTip="Arrow (A) · Shift snaps to 45°" Checked="Tool_Checked">
+                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Arrow" ToolTip="Arrow (A) · Shift snaps to 45° · drag the diamond in its middle to curve it" Checked="Tool_Checked">
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolArrow}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Arrow" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
-                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Line" ToolTip="Line (L)" Checked="Tool_Checked">
+                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Line" ToolTip="Line (L) · Shift snaps to 45° · drag the diamond in its middle to curve it" Checked="Tool_Checked">
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolLine}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Line" Margin="0,4,0,0" HorizontalAlignment="Center"/>
@@ -267,6 +344,12 @@
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolHighlight}" HorizontalAlignment="Center"/>
                             <TextBlock Text="Highlight" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Pen" ToolTip="Pen (P) · draw freehand in the colour and width chosen" Checked="Tool_Checked">
+                        <StackPanel>
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource ToolPen}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Pen" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Pixelate" ToolTip="Pixelate sensitive areas (B)" Checked="Tool_Checked">

@@ -83,6 +83,37 @@ public sealed class SnapDocument
             annotation.Offset(-area.X, -area.Y);
     }
 
+    /// <summary>
+    /// Turns or mirrors the picture. The markup is merged into it first, so everything stays where it was drawn
+    /// relative to the picture (text and arrows can't be turned on their own); undo brings the separate markup back.
+    /// </summary>
+    public void Transform(System.Windows.Media.Transform transform)
+    {
+        var turned = new TransformedBitmap(Flatten(), transform);
+        turned.Freeze();
+        ReplaceWithFlat(turned);
+    }
+
+    /// <summary>Scales the picture to <paramref name="width"/> × <paramref name="height"/> pixels, markup merged in.</summary>
+    public void Resize(int width, int height)
+    {
+        var flat = Flatten();
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+        using (var dc = visual.RenderOpen())
+            dc.DrawImage(flat, new Rect(0, 0, width, height));
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        ReplaceWithFlat(bitmap);
+    }
+
+    void ReplaceWithFlat(BitmapSource image)
+    {
+        BaseImage = Normalize(image);
+        Annotations.Clear();
+    }
+
     public DocumentState Snapshot() => new(BaseImage, Annotations.Select(a => a.Clone()).ToList(), NextStep);
 
     public void Restore(DocumentState state)

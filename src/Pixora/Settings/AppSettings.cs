@@ -51,6 +51,20 @@ public sealed class AppSettings
     public double CameraX { get; set; } = 1;
     public double CameraY { get; set; } = 1;
 
+    /// <summary>Seconds a delayed capture waits, to open a menu or hover over something first.</summary>
+    public int CaptureDelaySeconds { get; set; } = 3;
+
+    public static readonly int[] CaptureDelayChoices = { 1, 2, 3, 5, 10 };
+
+    /// <summary>The microphone's endpoint ID (<see cref="Native.CoreAudio.AudioDevice.Id"/>); null for the Windows default.</summary>
+    public string? MicrophoneId { get; set; }
+
+    /// <summary>Look for a newer Pixora on GitHub once a day (not for the Store package, which the Store updates).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>When updates were last looked for, in UTC.</summary>
+    public DateTime? LastUpdateCheck { get; set; }
+
     /// <summary>Whether the "still running in the notification area" hint has been shown once.</summary>
     public bool TrayHintShown { get; set; }
 
