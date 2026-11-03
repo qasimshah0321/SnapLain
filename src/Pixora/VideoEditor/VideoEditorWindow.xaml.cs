@@ -751,6 +751,14 @@ public partial class VideoEditorWindow : Window
                 FocusManager.SetFocusedElement(this, this);
                 e.Handled = true;
             }
+            // Ctrl+E exports from inside a box too, with what was typed there.
+            else if (e.Key == Key.E && modifiers == ModifierKeys.Control)
+            {
+                if (box != TextInput)
+                    CommitTimes();
+                _ = ExportAsync();
+                e.Handled = true;
+            }
             return;
         }
 

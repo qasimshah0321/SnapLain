@@ -760,9 +760,25 @@ public partial class EditorWindow : Window
     {
         if (ZoomText is null)
             return;
-        _zoom.ScaleX = _zoom.ScaleY = e.NewValue;
-        ZoomText.Text = $"{e.NewValue:P0}";
-        RenderOptions.SetBitmapScalingMode(Surface, e.NewValue >= 2 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        ApplyZoom();
+    }
+
+    /// <summary>The surface is one DIP per image pixel; 100% zoom shows one image pixel per screen pixel,
+    /// so on a 150% display the surface is scaled by 1/1.5 and captures appear at their real size, sharp.</summary>
+    void ApplyZoom()
+    {
+        double zoom = ZoomSlider.Value;
+        _zoom.ScaleX = _zoom.ScaleY = zoom / PixelsPerDip;
+        ZoomText.Text = $"{zoom:P0}";
+        RenderOptions.SetBitmapScalingMode(Surface, zoom >= 2 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+    }
+
+    double PixelsPerDip => VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        ApplyZoom();
     }
 
     void Fit_Click(object sender, RoutedEventArgs e) => FitToWindow();
@@ -772,9 +788,10 @@ public partial class EditorWindow : Window
         double availableW = Viewport.ActualWidth - 60, availableH = Viewport.ActualHeight - 60;
         if (availableW <= 0 || availableH <= 0)
             return;
-        double fit = Math.Min(1, Math.Min(availableW / _document.PixelWidth, availableH / _document.PixelHeight));
+        double ppd = PixelsPerDip;
+        double fit = Math.Min(1, Math.Min(availableW * ppd / _document.PixelWidth, availableH * ppd / _document.PixelHeight));
         ZoomSlider.Value = Math.Max(ZoomSlider.Minimum, fit);
-        ZoomText.Text = $"{ZoomSlider.Value:P0}";
+        ApplyZoom();
     }
 
     // ---- commands ------------------------------------------------------------------------
@@ -796,9 +813,13 @@ public partial class EditorWindow : Window
 
     void ApplyState(DocumentState state)
     {
+        int width = _document.PixelWidth, height = _document.PixelHeight;
         _document.Restore(state);
         Surface.Refresh();
         OnDocumentChanged();
+        // Undoing a rotate, resize or crop changes the picture's size: fit it again, as the change itself did.
+        if (_document.PixelWidth != width || _document.PixelHeight != height)
+            Dispatcher.BeginInvoke(FitToWindow, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void Open_Click(object sender, RoutedEventArgs e)

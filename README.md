@@ -114,7 +114,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H), Pen (P),
   Blur/pixelate (B), numbered Step (N), Text (T), Eraser (X), Crop (C). Hold Shift to snap lines to 45° or draw squares and circles.
 - Text is typed right on the picture, in its own font, size and colour: click with Text (T) and type. Click a text
-  (or double-click it with Select) to change it in place. Enter keeps it, Shift+Enter adds a line, Esc cancels;
+  (or double-click it with Select) to change it in place. Enter or Esc keeps it (Ctrl+Z takes it out again), Shift+Enter adds a line;
   clearing it removes it.
 - Text style: with the Text tool, or a text selected or being typed, the toolbar shows the **font** (each listed in its
   own typeface), **size** (the small and large A buttons, Ctrl+[ / Ctrl+], or type a size), **Bold** (Ctrl+B) and **Italic** (Ctrl+I).

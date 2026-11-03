@@ -674,9 +674,10 @@ public sealed class AnnotationCanvas : FrameworkElement
 
     void OnEditorKey(object sender, KeyEventArgs e)
     {
+        // Esc keeps what was typed, like clicking away; Ctrl+Z takes it back out.
         if (e.Key == Key.Escape)
         {
-            EndTextEdit(commit: false);
+            EndTextEdit(commit: true);
             Focus();
             e.Handled = true;
         }
