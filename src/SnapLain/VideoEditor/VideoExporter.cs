@@ -1,0 +1,377 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using SnapLain.Capture.Recording;
+using static SnapLain.Native.MediaFoundation;
+
+namespace SnapLain.VideoEditor;
+
+/// <summary>
+/// Writes an edited copy of a recording: decodes it with the Media Foundation Source Reader, keeps the trimmed
+/// part, blends the text into each frame and encodes the result with <see cref="Mp4Writer"/>. Sound is decoded
+/// and encoded again too. Runs on a worker thread; the text must be rendered beforehand on the UI thread.
+/// </summary>
+public static unsafe class VideoExporter
+{
+    /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up.</param>
+    public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
+        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
+    {
+        if (parts.Count == 0)
+            throw new ArgumentException("Nothing of the video is left to export.");
+        // Written under a temporary name and moved into place at the end, so a half-written file never shows up.
+        string temp = Path.Combine(Path.GetDirectoryName(destination)!, "." + Path.GetFileName(destination) + ".exporting");
+        try
+        {
+            using (var reader = new VideoReader(source))
+            {
+                // H.264 needs even sizes; an odd edge row or column is dropped.
+                int width = reader.Width & ~1, height = reader.Height & ~1;
+                using var writer = new Mp4Writer(temp, width, height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
+                Copy(reader, writer, width, height, Part.Plan(parts), texts, progress, cancel);
+                writer.Finish();
+            }
+            File.Move(temp, destination, overwrite: false);
+        }
+        catch
+        {
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    /// <summary>A kept part in ticks of the recording, and where it starts in the edited video.</summary>
+    internal readonly record struct Part(long Start, long End, long OutputStart)
+    {
+        public static List<Part> Plan(IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+        {
+            var plan = new List<Part>();
+            long output = 0;
+            foreach (var (start, end) in parts)
+            {
+                plan.Add(new Part(start.Ticks, end.Ticks, output));
+                output += end.Ticks - start.Ticks;
+            }
+            return plan;
+        }
+
+        public bool Overlaps(long time, long end) => end > Start && time < End;
+    }
+
+    static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, List<Part> parts,
+        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
+    {
+        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
+        var frame = Marshal.AllocHGlobal(width * height * 4);
+        try
+        {
+            short[] audio = Array.Empty<short>();
+            double reported = -1;
+            while (reader.Read(out var sample))
+            {
+                cancel.ThrowIfCancellationRequested();
+                long sampleEnd = sample.Time + sample.Duration;
+                if (sample.Time >= last)
+                {
+                    reader.StopStream(sample.Stream); // nothing more is needed from it
+                    continue;
+                }
+
+                bool decoded = false;
+                foreach (var part in parts)
+                {
+                    if (!part.Overlaps(sample.Time, sampleEnd))
+                        continue;
+                    if (sample.IsVideo)
+                    {
+                        if (!decoded)
+                        {
+                            CopyFrame(sample, reader, (uint*)frame, width, height);
+                            BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
+                            decoded = true;
+                        }
+                        long time = Math.Max(sample.Time, part.Start);
+                        long duration = Math.Max(1, Math.Min(sampleEnd, part.End) - time);
+                        long output = part.OutputStart + time - part.Start;
+                        writer.WriteFrame(frame, output, duration);
+
+                        double done = (double)output / total;
+                        if (done - reported >= 0.01)
+                            progress?.Report(reported = done);
+                    }
+                    else if (writer.HasAudio)
+                    {
+                        // Cut the sound exactly at the part's ends rather than at whole packets.
+                        int channels = reader.AudioChannels, frames = sample.Length / 2 / channels;
+                        long ticksPerFrame = TimeSpan.TicksPerSecond / reader.AudioRate;
+                        int skip = sample.Time < part.Start ? (int)Math.Min(frames, (part.Start - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : 0;
+                        int keep = sampleEnd > part.End ? (int)Math.Max(0, (part.End - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : frames;
+                        keep = Math.Min(keep, frames) - skip;
+                        if (keep <= 0)
+                            continue;
+                        int count = keep * channels;
+                        if (audio.Length < count)
+                            audio = new short[count];
+                        fixed (short* target = audio)
+                            Buffer.MemoryCopy((short*)sample.Data + skip * channels, target, count * 2L, count * 2L);
+                        long time = part.OutputStart + sample.Time + skip * ticksPerFrame - part.Start;
+                        writer.WriteAudio(audio, count, Math.Max(0, time), (long)keep * TimeSpan.TicksPerSecond / reader.AudioRate);
+                    }
+                }
+            }
+            progress?.Report(1);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(frame);
+        }
+    }
+
+    /// <summary>Blends each text shown at <paramref name="at"/> (a time in the recording) into the frame.</summary>
+    internal static void BlendTexts(uint* frame, int width, int height, IReadOnlyList<RenderedText> texts, TimeSpan at)
+    {
+        foreach (var text in texts)
+            if (text.Overlay.OpacityAt(at) is > 0 and var opacity)
+                Blend(frame, width, height, text, opacity);
+    }
+
+    /// <summary>Copies a decoded frame into <paramref name="frame"/>, bottom row first, the layout the writer takes.</summary>
+    internal static void CopyFrame(in DecodedSample sample, VideoReader reader, uint* frame, int width, int height)
+    {
+        int stride = reader.Stride;
+        byte* data = (byte*)sample.Data;
+        if (sample.Length < Math.Abs(stride) * reader.Height)
+            throw new InvalidDataException("A video frame is smaller than its size says.");
+        for (int y = 0; y < height; y++)
+        {
+            // Row y counted from the top of the picture, in the decoded and in the bottom-up layout.
+            byte* from = stride > 0 ? data + (long)y * stride : data + (long)(reader.Height - 1 - y) * -stride;
+            Buffer.MemoryCopy(from, frame + (long)(height - 1 - y) * width, width * 4L, width * 4L);
+        }
+    }
+
+    /// <summary>Blends premultiplied text pixels over the frame, at <paramref name="opacity"/>.</summary>
+    static void Blend(uint* frame, int width, int height, RenderedText text, double opacity)
+    {
+        int scale = (int)Math.Round(opacity * 256);
+        int x0 = Math.Max(0, text.X), x1 = Math.Min(width, text.X + text.Width);
+        int y0 = Math.Max(0, text.Y), y1 = Math.Min(height, text.Y + text.Height);
+        fixed (byte* pixels = text.Pixels)
+        {
+            for (int y = y0; y < y1; y++)
+            {
+                uint* row = frame + (long)(height - 1 - y) * width;
+                byte* src = pixels + ((long)(y - text.Y) * text.Width + (x0 - text.X)) * 4;
+                for (int x = x0; x < x1; x++, src += 4)
+                {
+                    int a = src[3] * scale >> 8;
+                    if (a == 0)
+                        continue;
+                    uint dst = row[x];
+                    int inverse = 255 - a;
+                    int b = (src[0] * scale >> 8) + Div255((int)(dst & 0xFF) * inverse);
+                    int g = (src[1] * scale >> 8) + Div255((int)(dst >> 8 & 0xFF) * inverse);
+                    int r = (src[2] * scale >> 8) + Div255((int)(dst >> 16 & 0xFF) * inverse);
+                    row[x] = 0xFF000000u | (uint)Math.Min(r, 255) << 16 | (uint)Math.Min(g, 255) << 8 | (uint)Math.Min(b, 255);
+                }
+            }
+        }
+    }
+
+    static int Div255(int value) => (value + 128 + ((value + 128) >> 8)) >> 8;
+}
+
+/// <summary>One decoded sample; <see cref="Data"/> is valid until the next read.</summary>
+public readonly record struct DecodedSample(uint Stream, bool IsVideo, long Time, long Duration, IntPtr Data, int Length);
+
+/// <summary>
+/// Decodes an MP4 into 32-bit BGR frames at the video's own size and 16-bit PCM sound, in file order.
+/// Not thread-safe.
+/// </summary>
+public sealed unsafe class VideoReader : IDisposable
+{
+    IntPtr _reader, _sample, _buffer;
+    readonly Dictionary<uint, bool> _isVideo = new();
+    readonly HashSet<uint> _ended = new();
+    int _streams;
+    bool _started;
+
+    /// <param name="audio">False to decode the picture only (for a GIF, which has no sound).</param>
+    public VideoReader(string path, bool audio = true)
+    {
+        Startup();
+        _started = true;
+        try
+        {
+            IntPtr attributes = CreateAttributes(1);
+            try
+            {
+                // Converts the decoder's YUV to RGB and crops the encoder's padding, at the size asked for.
+                SetUInt32(attributes, MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1);
+                _reader = CreateSourceReader(path, attributes);
+            }
+            finally
+            {
+                Release(ref attributes);
+            }
+            Duration = GetDuration(_reader);
+            SetStreamSelection(_reader, MF_SOURCE_READER_ALL_STREAMS, false);
+            OpenVideo();
+            if (audio)
+                OpenAudio();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+
+    /// <summary>Bytes from one row to the next; negative when the bottom row comes first.</summary>
+    public int Stride { get; private set; }
+
+    public int FramesPerSecond { get; private set; } = 30;
+    public int AudioRate { get; private set; }
+    public int AudioChannels { get; private set; } = 2;
+    public long Duration { get; }
+
+    void OpenVideo()
+    {
+        IntPtr native = GetNativeMediaType(_reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM), wanted = IntPtr.Zero, current = IntPtr.Zero;
+        try
+        {
+            ulong size = GetUInt64(native, MF_MT_FRAME_SIZE) ?? throw new InvalidDataException("The video has no frame size.");
+            Width = (int)(size >> 32);
+            Height = (int)(size & 0xFFFFFFFF);
+            if (GetUInt64(native, MF_MT_FRAME_RATE) is ulong rate && (uint)rate > 0)
+                FramesPerSecond = Math.Clamp((int)Math.Round((double)(rate >> 32) / (uint)rate), 1, 120);
+
+            wanted = CreateMediaType();
+            SetGuid(wanted, MF_MT_MAJOR_TYPE, MFMediaType_Video);
+            SetGuid(wanted, MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+            SetPair(wanted, MF_MT_FRAME_SIZE, (uint)Width, (uint)Height);
+            SetStreamSelection(_reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, true);
+            SetCurrentMediaType(_reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, wanted);
+
+            current = GetCurrentMediaType(_reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+            // Without a stated stride the reader's RGB comes top row first (unlike the writer's input, which is bottom-up).
+            Stride = GetUInt32(current, MF_MT_DEFAULT_STRIDE) is uint stride ? (int)stride : Width * 4;
+            _streams++;
+        }
+        finally
+        {
+            Release(ref current);
+            Release(ref wanted);
+            Release(ref native);
+        }
+    }
+
+    void OpenAudio()
+    {
+        IntPtr wanted = IntPtr.Zero, current = IntPtr.Zero;
+        try
+        {
+            SetStreamSelection(_reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, true);
+        }
+        catch (COMException)
+        {
+            return; // a silent recording has no sound track
+        }
+        try
+        {
+            wanted = CreateMediaType();
+            SetGuid(wanted, MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+            SetGuid(wanted, MF_MT_SUBTYPE, MFAudioFormat_PCM);
+            SetUInt32(wanted, MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+            SetCurrentMediaType(_reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, wanted);
+            current = GetCurrentMediaType(_reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+            int rate = (int)(GetUInt32(current, MF_MT_AUDIO_SAMPLES_PER_SECOND) ?? 0);
+            int channels = (int)(GetUInt32(current, MF_MT_AUDIO_NUM_CHANNELS) ?? 0);
+            if (rate is not (44100 or 48000) || channels is not (1 or 2))
+            {
+                // The AAC encoder only takes these; anything else is left out rather than failing the export.
+                SetStreamSelection(_reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, false);
+                return;
+            }
+            AudioRate = rate;
+            AudioChannels = channels;
+            _streams++;
+        }
+        finally
+        {
+            Release(ref current);
+            Release(ref wanted);
+        }
+    }
+
+    /// <summary>The next sample of a selected stream, or false when every stream has ended.</summary>
+    public bool Read(out DecodedSample sample)
+    {
+        while (_ended.Count < _streams)
+        {
+            ReleaseSample();
+            var (stream, flags, time, data) = ReadSample(_reader, MF_SOURCE_READER_ANY_STREAM);
+            _sample = data;
+            if ((flags & MF_SOURCE_READERF_ERROR) != 0)
+                throw new InvalidDataException("The video couldn't be decoded.");
+            if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+                _ended.Add(stream);
+            if (_sample == IntPtr.Zero || _ended.Contains(stream))
+                continue;
+
+            _buffer = ConvertToContiguousBuffer(_sample);
+            byte* bytes = Lock(_buffer, out uint length);
+            sample = new DecodedSample(stream, IsVideo(stream), time, GetSampleDuration(_sample), (IntPtr)bytes, (int)length);
+            return true;
+        }
+        ReleaseSample();
+        sample = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Stops using a stream that isn't needed any more (past the end of the trim): its samples are skipped, and
+    /// reading ends once every stream has ended or been stopped. The stream stays selected in the source reader:
+    /// deselecting it while the reader is finishing it (a trim that ends at the end of the recording) can make the
+    /// next read fail with E_FAIL, more often on a busy PC.
+    /// </summary>
+    public void StopStream(uint stream) => _ended.Add(stream);
+
+    bool IsVideo(uint stream)
+    {
+        if (!_isVideo.TryGetValue(stream, out bool video))
+        {
+            IntPtr type = GetCurrentMediaType(_reader, stream);
+            try
+            {
+                _isVideo[stream] = video = GetGuid(type, MF_MT_MAJOR_TYPE) == MFMediaType_Video;
+            }
+            finally
+            {
+                Release(ref type);
+            }
+        }
+        return video;
+    }
+
+    void ReleaseSample()
+    {
+        if (_buffer != IntPtr.Zero)
+        {
+            Unlock(_buffer);
+            Release(ref _buffer);
+        }
+        Release(ref _sample);
+    }
+
+    public void Dispose()
+    {
+        ReleaseSample();
+        Release(ref _reader);
+        if (_started)
+            Shutdown();
+        _started = false;
+    }
+}

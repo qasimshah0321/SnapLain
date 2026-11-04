@@ -1,0 +1,230 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using static SnapLain.Native.NativeMethods;
+
+namespace SnapLain.Capture.Recording;
+
+/// <summary>
+/// Records a screen area (physical pixels) to an MP4 file on its own thread: grabs the screen with GDI at a
+/// steady frame rate, draws the mouse pointer in, and hands each frame to <see cref="Mp4Writer"/>, along with
+/// the microphone and/or system sound if asked for. The file is written under a temporary name and only
+/// appears at the given path once complete.
+/// </summary>
+public sealed class ScreenRecorder
+{
+    public const int FramesPerSecond = 30;
+
+    // The largest frame Windows' own H.264 encoder takes (level 5.1); bigger areas are scaled down to fit.
+    const int MaxWidth = 4096, MaxHeight = 2304;
+
+    readonly Int32Rect _area;
+    readonly string _path;
+    readonly bool _microphone, _systemSound;
+    readonly CameraOverlay? _camera;
+    readonly Stopwatch _clock = new();
+    readonly TaskCompletionSource<TimeSpan> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly TaskCompletionSource<IReadOnlyList<string>> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    volatile bool _stopping, _paused;
+
+    /// <param name="camera">Draws the camera picture into each frame while its bubble is shown.</param>
+    public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false, CameraOverlay? camera = null)
+    {
+        _area = area;
+        _camera = camera;
+        _path = path;
+        _microphone = microphone;
+        _systemSound = systemSound;
+        (Width, Height) = OutputSize(area.Width, area.Height);
+    }
+
+    /// <summary>Size of the video: the area, scaled down if over the encoder's limit, rounded down to even.</summary>
+    public int Width { get; }
+    public int Height { get; }
+
+    /// <summary>
+    /// Completes once recording is under way, with the reasons any requested sound source couldn't be opened
+    /// (empty when all could). Faults, as does <see cref="Completion"/>, if recording couldn't start at all.
+    /// </summary>
+    public Task<IReadOnlyList<string>> Started => _started.Task;
+
+    /// <summary>Completes with the video's length once the file is saved; faults if recording failed.</summary>
+    public Task<TimeSpan> Completion => _done.Task;
+
+    /// <summary>Recorded time so far, not counting pauses.</summary>
+    public TimeSpan Elapsed => _clock.Elapsed;
+
+    public bool IsPaused
+    {
+        get => _paused;
+        set => _paused = value;
+    }
+
+    public static (int Width, int Height) OutputSize(int width, int height)
+    {
+        double scale = Math.Min(1, Math.Min(MaxWidth / (double)width, MaxHeight / (double)height));
+        return (Math.Max(2, (int)(width * scale) & ~1), Math.Max(2, (int)(height * scale) & ~1));
+    }
+
+    public void Start()
+    {
+        var thread = new Thread(Run) { IsBackground = true, Name = "SnapLain screen recorder" };
+        thread.SetApartmentState(ApartmentState.MTA); // WASAPI and Media Foundation objects live on this thread
+        thread.Start();
+    }
+
+    public void Stop() => _stopping = true;
+
+    public bool IsStopping => _stopping;
+
+    void Run()
+    {
+        string partial = Path.Combine(Path.GetDirectoryName(_path)!, "." + Path.GetFileName(_path) + ".recording");
+        timeBeginPeriod(1); // 1 ms sleeps, so frames land on time
+        try
+        {
+            var problems = new List<string>();
+            using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId))
+            using (var grabber = new FrameGrabber(_area, Width, Height))
+            using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels))
+            {
+                const long frameTicks = TimeSpan.TicksPerSecond / FramesPerSecond;
+                long written = -1;
+                audio.Start();
+                _clock.Start();
+                _started.SetResult(problems);
+                while (!_stopping || written < 0) // an MP4 needs at least one frame
+                {
+                    if (_paused && written >= 0)
+                    {
+                        if (_clock.IsRunning)
+                        {
+                            _clock.Stop();
+                            audio.Pump(_clock.Elapsed.Ticks, final: true, writer.WriteAudio); // the sound up to the pause
+                        }
+                        audio.Discard();
+                        Thread.Sleep(20);
+                        continue;
+                    }
+                    _clock.Start();
+                    audio.Pump(_clock.Elapsed.Ticks, final: false, writer.WriteAudio);
+                    // Frames sit on a fixed grid; if a grab runs late the slot is skipped and the previous frame shows longer.
+                    long index = _clock.Elapsed.Ticks / frameTicks;
+                    if (index <= written)
+                    {
+                        Thread.Sleep((int)Math.Max(1, ((written + 1) * frameTicks - _clock.Elapsed.Ticks) / TimeSpan.TicksPerMillisecond));
+                        continue;
+                    }
+                    grabber.Grab();
+                    _camera?.DrawInto(grabber.Pixels, Width, Height, _area);
+                    writer.WriteFrame(grabber.Pixels, index * frameTicks, frameTicks);
+                    written = index;
+                }
+                _clock.Stop();
+                audio.Pump(_clock.Elapsed.Ticks, final: true, writer.WriteAudio);
+                writer.Finish();
+            }
+            File.Move(partial, _path);
+            _done.SetResult(_clock.Elapsed);
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(partial); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _started.TrySetException(ex);
+            _done.SetException(ex);
+        }
+        finally
+        {
+            timeEndPeriod(1);
+        }
+    }
+    /// <summary>Copies the area into a bottom-up 32-bit DIB section, scaling if needed, pointer included.</summary>
+    sealed class FrameGrabber : IDisposable
+    {
+        readonly Int32Rect _area;
+        readonly int _width, _height;
+        readonly double _scale;
+        readonly IntPtr _screenDc, _memDc, _bitmap, _previous;
+        readonly Dictionary<IntPtr, POINT> _hotspots = new();
+
+        public FrameGrabber(Int32Rect area, int width, int height)
+        {
+            _area = area;
+            _width = width;
+            _height = height;
+            _scale = width / (double)area.Width;
+            _screenDc = GetDC(IntPtr.Zero);
+            _memDc = CreateCompatibleDC(_screenDc);
+            var header = new BITMAPINFOHEADER
+            {
+                Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<BITMAPINFOHEADER>(),
+                Width = width,
+                Height = height,
+                Planes = 1,
+                BitCount = 32,
+                Compression = BI_RGB,
+            };
+            _bitmap = CreateDIBSection(_memDc, ref header, DIB_RGB_COLORS, out var bits, IntPtr.Zero, 0);
+            if (_bitmap == IntPtr.Zero)
+            {
+                Dispose();
+                throw new OutOfMemoryException($"Couldn't create a {width} × {height} frame buffer.");
+            }
+            Pixels = bits;
+            _previous = SelectObject(_memDc, _bitmap);
+            if (Scaled)
+            {
+                SetStretchBltMode(_memDc, HALFTONE);
+                SetBrushOrgEx(_memDc, 0, 0, IntPtr.Zero);
+            }
+        }
+
+        public IntPtr Pixels { get; }
+
+        // Even rounding alone (dropping the last column or row) isn't scaling.
+        bool Scaled => _width < _area.Width - 1 || _height < _area.Height - 1;
+
+        public void Grab()
+        {
+            // No CAPTUREBLT: under DWM layered windows are included anyway, and the flag makes the pointer flicker.
+            if (Scaled)
+                StretchBlt(_memDc, 0, 0, _width, _height, _screenDc, _area.X, _area.Y, _area.Width, _area.Height, SRCCOPY);
+            else
+                BitBlt(_memDc, 0, 0, _width, _height, _screenDc, _area.X, _area.Y, SRCCOPY);
+            DrawPointer();
+            GdiFlush();
+        }
+
+        void DrawPointer()
+        {
+            var info = new CURSORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<CURSORINFO>() };
+            if (!GetCursorInfo(ref info) || (info.Flags & CURSOR_SHOWING) == 0 || info.Cursor == IntPtr.Zero)
+                return;
+            if (!_hotspots.TryGetValue(info.Cursor, out var hotspot))
+            {
+                if (GetIconInfo(info.Cursor, out var icon))
+                {
+                    hotspot = new POINT(icon.HotspotX, icon.HotspotY);
+                    if (icon.MaskBitmap != IntPtr.Zero) DeleteObject(icon.MaskBitmap);
+                    if (icon.ColorBitmap != IntPtr.Zero) DeleteObject(icon.ColorBitmap);
+                }
+                _hotspots[info.Cursor] = hotspot;
+            }
+            int x = (int)Math.Round((info.ScreenPos.X - _area.X) * _scale) - hotspot.X;
+            int y = (int)Math.Round((info.ScreenPos.Y - _area.Y) * _scale) - hotspot.Y;
+            DrawIconEx(_memDc, x, y, info.Cursor, 0, 0, 0, IntPtr.Zero, DI_NORMAL);
+        }
+
+        public void Dispose()
+        {
+            if (_previous != IntPtr.Zero)
+                SelectObject(_memDc, _previous);
+            if (_bitmap != IntPtr.Zero)
+                DeleteObject(_bitmap);
+            if (_memDc != IntPtr.Zero)
+                DeleteDC(_memDc);
+            if (_screenDc != IntPtr.Zero)
+                ReleaseDC(IntPtr.Zero, _screenDc);
+        }
+    }
+}

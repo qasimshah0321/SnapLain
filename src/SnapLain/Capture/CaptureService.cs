@@ -1,0 +1,145 @@
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using SnapLain.Capture.Scrolling;
+using static SnapLain.Native.NativeMethods;
+
+namespace SnapLain.Capture;
+
+/// <summary>What to record: an area in screen pixels, which sound to include, and whether to show the camera.</summary>
+public sealed record RecordingRequest(Int32Rect Area, bool Microphone, bool SystemSound, bool Countdown, bool Camera);
+
+public static class CaptureService
+{
+    // Extra time after a hidden window has left the screen, before the screen is copied.
+    const int HideSettleMs = 250;
+
+    /// <summary>
+    /// Hides a window so it's out of the next shot: its fade-out animation is switched off first, since the
+    /// animation can outlast the wait on a busy PC and leave the window in the capture. <see cref="ShowAfterCapture"/>
+    /// switches it back on.
+    /// </summary>
+    public static void HideForCapture(Window window)
+    {
+        SetTransitions(window, enabled: false);
+        window.Hide();
+    }
+
+    public static void ShowAfterCapture(Window window)
+    {
+        window.Show();
+        SetTransitions(window, enabled: true);
+    }
+
+    static void SetTransitions(Window window, bool enabled)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+        int disabled = enabled ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, ref disabled, sizeof(int));
+    }
+
+    /// <summary>Waits until windows just hidden are gone from the screen: the compositor has drawn without them.</summary>
+    public static async Task SettleAsync()
+    {
+        DwmFlush();
+        await Task.Delay(HideSettleMs);
+        DwmFlush();
+    }
+
+    /// <summary>
+    /// All-in-one capture: freezes the screen, then lets the user drag a region or click a window.
+    /// Returns null when cancelled.
+    /// </summary>
+    public static async Task<BitmapSource?> CaptureInteractiveAsync(Window? hide, int delaySeconds = 0)
+    {
+        if (hide is not null)
+            HideForCapture(hide);
+        try
+        {
+            await SettleAsync();
+            // The seconds left show in a badge that's gone before the screen is copied; Esc calls it off.
+            if (delaySeconds > 0)
+            {
+                if (!await CountdownWindow.RunAsync(delaySeconds))
+                    return null;
+                await SettleAsync();
+            }
+            var shot = ScreenCapture.CaptureVirtualScreen();
+            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows());
+            if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
+                return null;
+
+            var cropped = new CroppedBitmap(shot.Image, region);
+            cropped.Freeze();
+            return cropped;
+        }
+        finally
+        {
+            if (hide is not null)
+                ShowAfterCapture(hide);
+        }
+    }
+
+    /// <summary>
+    /// Scrolling capture: the user picks the area that scrolls (or a window), then SnapLain scrolls it
+    /// and stitches the frames into one tall image. Returns null when cancelled.
+    /// </summary>
+    public static async Task<BitmapSource?> CaptureScrollingAsync(Window? hide)
+    {
+        if (hide is not null)
+            HideForCapture(hide);
+        try
+        {
+            await SettleAsync();
+            var shot = ScreenCapture.CaptureVirtualScreen();
+            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
+                "Drag over the part that scrolls, or click a window  ·  Esc to cancel");
+            if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
+                return null;
+
+            var origin = shot.VirtualBounds;
+            var area = new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height);
+            return await ScrollingCapture.RunAsync(area);
+        }
+        finally
+        {
+            if (hide is not null)
+                ShowAfterCapture(hide);
+        }
+    }
+
+    /// <summary>
+    /// Lets the user drag an area or click a window to record, on a frozen copy of the screen, confirm it and
+    /// choose the sound; null when cancelled. The caller hides its windows first and decides when to show them.
+    /// </summary>
+    public static async Task<RecordingRequest?> PickAreaToRecordAsync()
+    {
+        await SettleAsync();
+        var shot = ScreenCapture.CaptureVirtualScreen();
+        var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
+            "Drag the area to record, click a window, or press F for the full screen  ·  Esc to cancel", confirm: true);
+        if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
+            return null;
+        var origin = shot.VirtualBounds;
+        return new RecordingRequest(new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height),
+            overlay.RecordMicrophone, overlay.RecordSystemSound, overlay.RecordCountdown, overlay.RecordCamera);
+    }
+
+    public static async Task<BitmapSource> CaptureFullscreenAsync(Window? hide)
+    {
+        if (hide is not null)
+            HideForCapture(hide);
+        try
+        {
+            await SettleAsync();
+            return ScreenCapture.CaptureVirtualScreen().Image;
+        }
+        finally
+        {
+            if (hide is not null)
+                ShowAfterCapture(hide);
+        }
+    }
+}

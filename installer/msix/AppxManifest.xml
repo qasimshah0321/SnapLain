@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MSIX manifest for the Microsoft Store build. installer/build-msix.ps1 fills in the $(...) values:
-     identity and publisher come from Partner Center (Product identity page), the version from Pixora.csproj. -->
+     identity and publisher come from Partner Center (Product identity page), the version from SnapLain.csproj. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -11,7 +11,7 @@
   <Identity Name="$(IdentityName)" Publisher="$(Publisher)" Version="$(Version)" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Pixora</DisplayName>
+    <DisplayName>SnapLain</DisplayName>
     <PublisherDisplayName>$(PublisherDisplayName)</PublisherDisplayName>
     <Description>Screen capture and annotation tool.</Description>
     <Logo>Assets\StoreLogo.png</Logo>
@@ -26,9 +26,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="Pixora" Executable="Pixora.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="SnapLain" Executable="SnapLain.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Pixora"
+        DisplayName="SnapLain"
         Description="Screen capture and annotation tool."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -36,7 +36,7 @@
       <Extensions>
         <!-- Start with Windows; Settings/StartupRegistration.cs toggles it by this TaskId. -->
         <uap5:Extension Category="windows.startupTask">
-          <uap5:StartupTask TaskId="PixoraStartup" Enabled="false" DisplayName="Pixora" />
+          <uap5:StartupTask TaskId="SnapLainStartup" Enabled="false" DisplayName="SnapLain" />
         </uap5:Extension>
       </Extensions>
     </Application>

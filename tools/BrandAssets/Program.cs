@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 // From the master logo it writes:
 //   emblem.png   the aperture emblem alone, 512 px on clean white (splash; the wordmark is live text)
 //   mark.png     the aperture emblem on a white rounded tile, 256 px (in-app brand mark)
-//   pixora.ico   the same tile at 16–256 px (exe, taskbar and title-bar icon)
+//   snaplain.ico   the same tile at 16–256 px (exe, taskbar and title-bar icon)
 
 const int BackgroundSum = 600;  // R+G+B at or above this starts blending toward white
 const int WhiteSum = 705;       // at or above this a pixel is background (pure white)
@@ -24,7 +24,7 @@ var emblem = ContentBounds(source, content.X, EmblemRight(source, content));
 var emblemImage = Crop(source, Square(Pad(emblem, 0.02, source), source));
 SavePng(Scale(emblemImage, 512), Path.Combine(outDir, "emblem.png"));
 SavePng(Tile(emblemImage, 256), Path.Combine(outDir, "mark.png"));
-SaveIco(new[] { 16, 24, 32, 48, 64, 128, 256 }.Select(size => Tile(emblemImage, size)).ToList(), Path.Combine(outDir, "pixora.ico"));
+SaveIco(new[] { 16, 24, 32, 48, 64, 128, 256 }.Select(size => Tile(emblemImage, size)).ToList(), Path.Combine(outDir, "snaplain.ico"));
 
 Console.WriteLine($"logo content {content}, emblem {emblem}, written to {outDir}");
 

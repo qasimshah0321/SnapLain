@@ -1,5 +1,5 @@
 # Builds the macOS app (mac/) on a GitHub-hosted Mac and uploads the .dmg files.
-# Ad-hoc signed: on another Mac, right-click Pixora › Open the first time.
+# Ad-hoc signed: on another Mac, right-click SnapLain › Open the first time.
 name: macOS build
 
 on:
@@ -18,11 +18,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Build Pixora.app and dmg
+      - name: Build SnapLain.app and dmg
         run: |
           chmod +x mac/packaging/build-app.sh
           mac/packaging/build-app.sh --arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Pixora-mac-${{ matrix.arch }}
+          name: SnapLain-mac-${{ matrix.arch }}
           path: mac/packaging/Output/*.dmg

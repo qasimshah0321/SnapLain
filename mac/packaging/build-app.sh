@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Builds Pixora.app and a .dmg. Run on a Mac with the .NET 8 SDK.
+# Builds SnapLain.app and a .dmg. Run on a Mac with the .NET 8 SDK.
 #
 #   ./build-app.sh                       # Apple Silicon, ad-hoc signed (runs on this Mac)
 #   ./build-app.sh --arch x64            # Intel
 #   ./build-app.sh --arch universal      # both, merged with lipo
 #   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" ./build-app.sh
-#   SIGN_IDENTITY=... NOTARY_PROFILE=pixora ./build-app.sh   # also notarize + staple
+#   SIGN_IDENTITY=... NOTARY_PROFILE=snaplain ./build-app.sh   # also notarize + staple
 #
 # NOTARY_PROFILE is a keychain profile made once with:
-#   xcrun notarytool store-credentials pixora --apple-id you@example.com --team-id TEAMID
+#   xcrun notarytool store-credentials snaplain --apple-id you@example.com --team-id TEAMID
 set -euo pipefail
 
 ARCH=arm64
@@ -20,11 +20,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PROJECT="$HERE/../src/Pixora/Pixora.csproj"
+PROJECT="$HERE/../src/SnapLain/SnapLain.csproj"
 OUT="$HERE/Output"
 WORK="$HERE/.build"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$PROJECT" | head -1)"
-APP="$OUT/Pixora.app"
+APP="$OUT/SnapLain.app"
 
 rm -rf "$WORK" "$APP"
 mkdir -p "$WORK" "$OUT"
@@ -56,34 +56,34 @@ cp -R "$PUBLISHED/." "$APP/Contents/MacOS/"
 sed "s/\$(Version)/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-ICONSET="$WORK/Pixora.iconset"
+ICONSET="$WORK/SnapLain.iconset"
 mkdir -p "$ICONSET"
-SRC_ICON="$HERE/../src/Pixora/Assets/emblem.png"
+SRC_ICON="$HERE/../src/SnapLain/Assets/emblem.png"
 for size in 16 32 128 256 512; do
   sips -z $size $size "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
   sips -z $double $double "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Pixora.icns"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/SnapLain.icns"
 
 # ---- sign -----------------------------------------------------------------------------------
 # Inside-out: every dylib, then the bundle. "-" is an ad-hoc signature (fine for your own Mac).
 IDENTITY="${SIGN_IDENTITY:--}"
-SIGN_ARGS=(--force --timestamp --options runtime --entitlements "$HERE/Pixora.entitlements" --sign "$IDENTITY")
-[[ "$IDENTITY" == - ]] && SIGN_ARGS=(--force --sign - --entitlements "$HERE/Pixora.entitlements")
+SIGN_ARGS=(--force --timestamp --options runtime --entitlements "$HERE/SnapLain.entitlements" --sign "$IDENTITY")
+[[ "$IDENTITY" == - ]] && SIGN_ARGS=(--force --sign - --entitlements "$HERE/SnapLain.entitlements")
 find "$APP/Contents/MacOS" -name '*.dylib' -print0 | xargs -0 codesign "${SIGN_ARGS[@]}"
-codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/Pixora"
+codesign "${SIGN_ARGS[@]}" "$APP/Contents/MacOS/SnapLain"
 codesign "${SIGN_ARGS[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # ---- dmg ------------------------------------------------------------------------------------
-DMG="$OUT/Pixora-$VERSION-$ARCH.dmg"
+DMG="$OUT/SnapLain-$VERSION-$ARCH.dmg"
 STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "Pixora $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "SnapLain $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 [[ "$IDENTITY" != - ]] && codesign --force --sign "$IDENTITY" "$DMG"
 
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then

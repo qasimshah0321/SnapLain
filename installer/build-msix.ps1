@@ -1,14 +1,14 @@
-# Builds installer\Output\Pixora-<version>.msix for the Microsoft Store: publishes Pixora self-contained
-# for x64, adds the Store logos (scaled from src\Pixora\Assets\mark.png) and the manifest, and packs it
+# Builds installer\Output\SnapLain-<version>.msix for the Microsoft Store: publishes SnapLain self-contained
+# for x64, adds the Store logos (scaled from src\SnapLain\Assets\mark.png) and the manifest, and packs it
 # with MakeAppx. The package is unsigned; the Store signs it when you submit it in Partner Center.
 #   powershell -ExecutionPolicy Bypass -File installer\build-msix.ps1
 # For a local test install instead (needs Developer Mode), add -Register; remove it later with
-#   Get-AppxPackage *Pixora* | Remove-AppxPackage
+#   Get-AppxPackage *SnapLain* | Remove-AppxPackage
 param([switch]$Register)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root 'src\Pixora\Pixora.csproj'
+$project = Join-Path $root 'src\SnapLain\SnapLain.csproj'
 $msixDir = Join-Path $PSScriptRoot 'msix'
 $layout = Join-Path $msixDir 'layout'
 $outputDir = Join-Path $PSScriptRoot 'Output'
@@ -34,10 +34,10 @@ if (-not $makeappx) {
 $version = ([xml](Get-Content $project)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 $packageVersion = "$version.0" # the Store requires four parts with the last one 0
 $identity = Get-Content (Join-Path $msixDir 'store-identity.json') -Raw | ConvertFrom-Json
-if ($identity.IdentityName -eq 'Pixora.LocalTest' -and -not $Register) {
+if ($identity.IdentityName -eq 'SnapLain.LocalTest' -and -not $Register) {
     Write-Warning 'store-identity.json still has the local-test placeholders; the Store will reject this package.'
 }
-Write-Host "Pixora $packageVersion ($($identity.IdentityName))"
+Write-Host "SnapLain $packageVersion ($($identity.IdentityName))"
 
 if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 & $dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=none -p:SatelliteResourceLanguages=en -o $layout
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
 # Logos: the white rounded tile from mark.png, at the sizes the Start menu, taskbar and Store use.
 Add-Type -AssemblyName System.Drawing
-$mark = [System.Drawing.Image]::FromFile((Join-Path $root 'src\Pixora\Assets\mark.png'))
+$mark = [System.Drawing.Image]::FromFile((Join-Path $root 'src\SnapLain\Assets\mark.png'))
 function Save-Logo([int]$size, [string]$name) {
     $bitmap = New-Object System.Drawing.Bitmap $size, $size
     $g = [System.Drawing.Graphics]::FromImage($bitmap)
@@ -78,12 +78,12 @@ $manifest = (Get-Content (Join-Path $msixDir 'AppxManifest.xml') -Raw).
 
 if ($Register) {
     Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml')
-    Write-Host 'Registered; Pixora is in the Start menu as a packaged app.'
+    Write-Host 'Registered; SnapLain is in the Start menu as a packaged app.'
     return
 }
 
 New-Item -ItemType Directory -Force $outputDir | Out-Null
-$msix = Join-Path $outputDir "Pixora-$version.msix"
+$msix = Join-Path $outputDir "SnapLain-$version.msix"
 & $makeappx pack /d $layout /p $msix /o
 if ($LASTEXITCODE -ne 0) { throw 'MakeAppx failed' }
 Get-Item $msix

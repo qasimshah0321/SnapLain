@@ -1,0 +1,32 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SnapLain.App"
+             Name="SnapLain"
+             RequestedThemeVariant="Dark">
+    <!-- Start-up (splash, then main window) is driven from App.axaml.cs. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://SnapLain/Theme/SnapLainResources.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#FF1E88E5" RegionColor="#FF12131C"/>
+            </FluentTheme.Palettes>
+        </FluentTheme>
+        <StyleInclude Source="avares://SnapLain/Theme/SnapLainTheme.axaml"/>
+    </Application.Styles>
+
+    <!-- The macOS application menu (SnapLain ▸ …). -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="About SnapLain" Click="About_Click"/>
+            <NativeMenuItemSeparator/>
+            <NativeMenuItem Header="Settings…" Gesture="Cmd+OemComma" Click="Settings_Click"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
+</Application>

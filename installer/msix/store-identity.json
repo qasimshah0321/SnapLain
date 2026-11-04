@@ -1,6 +1,6 @@
 {
-  "_comment": "Copy these three values from Partner Center > Pixora > Product management > Product identity. The placeholders below only work for a local test install.",
-  "IdentityName": "Pixora.LocalTest",
-  "Publisher": "CN=Pixora Local Test",
+  "_comment": "Copy these three values from Partner Center > SnapLain > Product management > Product identity. The placeholders below only work for a local test install.",
+  "IdentityName": "SnapLain.LocalTest",
+  "Publisher": "CN=SnapLain Local Test",
   "PublisherDisplayName": "Syed Muhammad Qasim"
 }

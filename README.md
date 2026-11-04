@@ -1,4 +1,4 @@
-# Pixora
+# SnapLain
 
 A small Windows screen-capture, screen-recording, video-editing and annotation tool (C# / WPF / .NET 8).
 Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
@@ -8,17 +8,17 @@ Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`
 **Main window**: start a capture (region or window, scrolling, fullscreen, or a 3-second delay) or **Record** a screen
 video with your voice, browse recent captures and recordings (and **Edit video** to add text and trim), and change the save folder and shortcuts under Settings.
 
-![Pixora main window](screenshots/Mainwindow.png)
+![SnapLain main window](screenshots/Mainwindow.png)
 
 **Editor**: annotate a capture with arrows, lines, shapes, highlights, blur, numbered steps, text and the eraser;
 pick a colour and width at the top right; save, export, copy, or use **Share** to print, email or send to WhatsApp.
 
-![Pixora editor](screenshots/editor.png)
+![SnapLain editor](screenshots/editor.png)
 
 **Video editor**: put text over a recording, drag it on the video and set when it shows on the timeline;
 trim the start and end with the yellow grips, then **Export video** to save a new MP4.
 
-![Pixora video editor](screenshots/VideoEditor.png)
+![SnapLain video editor](screenshots/VideoEditor.png)
 
 **Camera in recordings**: turn on **Camera** in Settings › Screen recording and your webcam joins the video in a
 rounded (or round) bubble. Drag it where you want while recording; here a finished recording is open in the video editor.
@@ -33,7 +33,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   menu first. A countdown badge shows in the corner without taking the focus, and is left out of the shot; Esc calls it off
 - **Copy text from the screen** (main window or tray): drag over any text, even in a picture or a paused video, and it
   goes to the clipboard. Read offline by the OCR engine built into Windows, in the languages installed in Windows
-- Scrolling capture: pick the area that scrolls (or a window); Pixora scrolls it with the mouse wheel and stitches one tall image.
+- Scrolling capture: pick the area that scrolls (or a window); SnapLain scrolls it with the mouse wheel and stitches one tall image.
   Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
 - Global capture shortcut, **Ctrl+Shift+X** by default, and recording shortcut, **Ctrl+Alt+R** (change them in Settings)
 
@@ -48,13 +48,13 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Camera** (Settings › Screen recording › Camera): your laptop camera in a **bubble on the video**, with
   **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
   - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
-    the area and **scroll** on it to resize; the video follows live, and Pixora remembers the spot for next time
+    the area and **scroll** on it to resize; the video follows live, and SnapLain remembers the spot for next time
   - The camera is drawn into the video itself (sharp at any display scaling); the bubble window is left out of the
     capture so it never appears twice
   - When the recording stops, the bubble **stays on screen** until you click its **×**, which turns the camera off
   - If the camera is blocked (Windows Settings › Privacy & security › Camera), in use by another app or missing,
     the bubble and a notification say so and the recording carries on without it
-- Pixora records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
+- SnapLain records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
   if a sound source can't be opened, recording carries on without it and a notification says why
@@ -62,7 +62,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   the video, and the toolbar never takes focus from the app being recorded (drag it aside if it's in the way)
 - Stop from the toolbar, the tray menu (**Stop recording**) or the recording shortcut (Ctrl+Alt+R; it also cancels the
   countdown). The video is saved to the
-  screenshot folder as `Pixora_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
+  screenshot folder as `SnapLain_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
 - Areas larger than 4096 × 2304 (e.g. several monitors) are scaled down to fit the encoder
 
 **Video editor** (Recent captures › a recording's **Edit video** button)
@@ -84,26 +84,26 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   only what changed is stored, so screen recordings stay small
 
 **Runs in the background**
-- Closing the window keeps Pixora in the notification area (system tray) with the shortcut still active.
+- Closing the window keeps SnapLain in the notification area (system tray) with the shortcut still active.
   Click the tray icon to reopen it; right-click for Capture / Scrolling / Copy text / Fullscreen / Delayed / Record screen, the screenshot
-  folder, Settings and **Exit Pixora**
-- Only one Pixora runs at a time: launching it again brings the running one to the front
+  folder, Settings and **Exit SnapLain**
+- Only one SnapLain runs at a time: launching it again brings the running one to the front
 
-**Settings** (main window › Settings, stored in `%AppData%\Pixora\settings.json`)
+**Settings** (main window › Settings, stored in `%AppData%\SnapLain\settings.json`)
 - Capture and record-screen shortcuts: click a box and press a new combination (needs Ctrl/Alt/Shift/Win, except
   F1–F24, Print Screen, Pause and Scroll Lock); shortcuts already taken by another app, or by the other action, are refused
 - Delayed capture: how long it waits
 - Screen recording: microphone (and which one), system sound and countdown on/off, with live level meters
 - Save location for captures, with an offer to move existing captures to the new folder
-- Start with Windows: Pixora starts in the notification area at sign-in (no splash, no window), via the per-user
+- Start with Windows: SnapLain starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
-- Updates: once a day Pixora asks GitHub's public releases API whether a newer version is out (nothing about the user
+- Updates: once a day SnapLain asks GitHub's public releases API whether a newer version is out (nothing about the user
   or the PC is sent), says so from the tray, and **Download and install** fetches the setup from the release and runs
   it. Off switch and **Check now** in Settings; the Microsoft Store package is updated by the Store instead
 
 **Capture history**
-- Every capture is kept automatically in `Pictures\Pixora Screenshots` (or the folder chosen in Settings) as `Pixora_yyyy-MM-dd_HH-mm-ss.png`
-  (annotations included): when you start the next capture, close the editor, or quit Pixora
+- Every capture is kept automatically in `Pictures\SnapLain Screenshots` (or the folder chosen in Settings) as `SnapLain_yyyy-MM-dd_HH-mm-ss.png`
+  (annotations included): when you start the next capture, close the editor, or quit SnapLain
 - The main window lists them newest first with thumbnail, time, size and dimensions;
   double-click (or Enter) opens one in the editor; hover for Edit / Copy / Show in folder
 - Recordings are listed too, with a frame as thumbnail and their length: double-click plays one in the default
@@ -113,6 +113,14 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 **Editor**
 - Tools: Select/move (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H), Pen (P),
   Blur/pixelate (B), numbered Step (N), Text (T), Eraser (X), Crop (C). Hold Shift to snap lines to 45° or draw squares and circles.
+- A menu bar lists every command: **File** (New Ctrl+N, Open, Save, Save as Ctrl+Shift+S, Export, Print, Email, WhatsApp,
+  Close Ctrl+W), **Edit** (Undo, Redo, Copy picture, Paste Ctrl+V, Delete, Copy text, colours), **Image** (rotate, flip, resize, crop),
+  **Tools** (every tool, the current one ticked) and **View** (zoom in/out Ctrl+Plus/Minus, 100% Ctrl+0, fit Ctrl+1).
+  Alt+F, E, I, T or V opens a menu. **New** opens an empty white editor the size of the picture on the clipboard (or of
+  the current picture when the clipboard has none).
+- **Crop** copies the dragged area, markup included, to the clipboard; the picture stays as it is. **Ctrl+V** pastes it
+  (or any copied picture) at the top left as a piece you can drag with Select, delete or undo; it's kept in the project.
+  To work on the area alone, choose File › New: the empty editor is exactly that size, and Ctrl+V fills it.
 - Text is typed right on the picture, in its own font, size and colour: click with Text (T) and type. Click a text
   (or double-click it with Select) to change it in place. Enter or Esc keeps it (Ctrl+Z takes it out again), Shift+Enter adds a line;
   clearing it removes it.
@@ -120,7 +128,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   own typeface), **size** (the small and large A buttons, Ctrl+[ / Ctrl+], or type a size), **Bold** (Ctrl+B) and **Italic** (Ctrl+I).
   Changes apply as you type, and the next text you add uses the same style
 - Eraser: brush out parts of the markup (arrows, shapes, text, highlights); the screenshot itself stays intact.
-  The Width setting picks the brush size; each stroke is one undo step and is kept in .pixora projects
+  The Width setting picks the brush size; each stroke is one undo step and is kept in .snaplain projects
 - 8-colour palette and stroke widths; picking a style while an object is selected restyles that object.
   Click the current colour for **any colour** (the Windows colour dialog) or one **picked from the screenshot**
 - Arrow and Line styles: **straight or curved** (drag the diamond in the middle of a selected line to bend it as much as
@@ -138,7 +146,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Copy text** (Ctrl+Shift+C): reads the text in the picture offline (blurred areas stay unreadable), copies it and
   shows it to check or copy part of. Long scrolling captures are read in strips cut between lines
 - Undo/redo (Ctrl+Z / Ctrl+Y), delete the selection (Del), zoom and fit
-- Save as an editable `.pixora` project (Ctrl+S), export PNG/JPEG/BMP or **PDF** (Ctrl+E; A4, long captures carry
+- Save as an editable `.snaplain` project (Ctrl+S), export PNG/JPEG/BMP or **PDF** (Ctrl+E; A4, long captures carry
   on over several pages), copy to clipboard (Ctrl+C)
 - Share menu: **Print** (Ctrl+P; long captures continue over several pages), **Email** (new message in the default
   mail program with the image attached; mail apps that can't take attachments directly get the Windows share panel),
@@ -148,22 +156,22 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 ## Branding
 
 `snapit.jpg` (repo root) is the master logo. `tools/BrandAssets` derives the app assets from it into
-`src/Pixora/Assets/`: `emblem.png` (the emblem alone on clean white — splash, beside a live "Pixora" wordmark), `mark.png` (emblem on a white rounded
-tile — in-app brand mark) and `pixora.ico` (16–256 px — exe, taskbar and title bars). After changing the
+`src/SnapLain/Assets/`: `emblem.png` (the emblem alone on clean white — splash, beside a live "SnapLain" wordmark), `mark.png` (emblem on a white rounded
+tile — in-app brand mark) and `snaplain.ico` (16–256 px — exe, taskbar and title bars). After changing the
 logo, regenerate them:
 
 ```powershell
-dotnet run --project tools/BrandAssets -- snapit.jpg src/Pixora/Assets
+dotnet run --project tools/BrandAssets -- snapit.jpg src/SnapLain/Assets
 ```
 
-On launch a 3-second splash shows the emblem, the Pixora wordmark and version while the main window loads.
+On launch a 3-second splash shows the emblem, the SnapLain wordmark and version while the main window loads.
 The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with orange `#FCAA20` as the spark colour.
 
 ## Install
 
-Download [`installer/Pixora-Setup-0.10.0.zip`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/Pixora-Setup-0.10.0.zip) (about 6 MB), unzip it and run `Pixora-Setup-0.10.0.exe`. It installs for the current user without an admin prompt
+Download [`installer/SnapLain-Setup-0.10.0.zip`](https://github.com/qasimshah0321/PixoraCapture/raw/main/installer/SnapLain-Setup-0.10.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.10.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
-shortcut, and can optionally add a desktop shortcut and start Pixora when you sign in. Pixora needs the
+shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. SnapLain needs the
 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,
 setup downloads it from Microsoft (about 55 MB) and installs it, which asks for administrator approval once.
 Uninstall from Settings › Apps; your captures and settings are kept.
@@ -174,7 +182,7 @@ To build the installer (needs the .NET 8 SDK and Inno Setup 6, `winget install J
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
-The result is `installer\Output\Pixora-Setup-<version>.exe`; the version comes from `src/Pixora/Pixora.csproj`.
+The result is `installer\Output\SnapLain-Setup-<version>.exe`; the version comes from `src/SnapLain/SnapLain.csproj`.
 
 ### Microsoft Store package
 
@@ -182,7 +190,7 @@ The result is `installer\Output\Pixora-Setup-<version>.exe`; the version comes f
 powershell -ExecutionPolicy Bypass -File installer\build-msix.ps1
 ```
 
-builds `installer\Output\Pixora-<version>.msix` for upload in Partner Center (the Store signs it). Put the
+builds `installer\Output\SnapLain-<version>.msix` for upload in Partner Center (the Store signs it). Put the
 values from Partner Center's Product identity page in `installer\msix\store-identity.json` first. With
 `-Register` it installs the package locally instead (needs Developer Mode). In the packaged build, Start with
 Windows uses the package's startup task rather than the Run key. Privacy policy: [PRIVACY.md](PRIVACY.md).
@@ -191,32 +199,32 @@ Step-by-step submission guide: [docs/windows-store-upload-instructions.md](docs/
 ## Build & run
 
 ```powershell
-dotnet build Pixora.sln -c Release
-dotnet run --project src/Pixora
+dotnet build SnapLain.sln -c Release
+dotnet run --project src/SnapLain
 ```
 
 Requires the .NET 8 SDK on Windows 10 or later.
 
-## `.pixora` format
+## `.snaplain` format
 
 A ZIP file containing:
 - `base.png`: the untouched capture
 - `document.json`: `{ version, nextStep, annotations: [{ "type": "arrow", colorArgb, strokeWidth, x1, y1, x2, y2 }, …] }`
 
-Projects saved as `.snapit` (the app's former name, SnapIT) use the same format and still open.
+Projects saved as `.pixora` or `.snapit` (the app's former names, Pixora and SnapIT) use the same format and still open.
 
 ## Upgrading from SnapIT
 
-On first launch Pixora moves `Pictures\SnapIT Screenshots` to `Pictures\Pixora Screenshots` (if the new folder
+On first launch SnapLain moves `Pictures\SnapIT Screenshots` to `Pictures\SnapLain Screenshots` (if the new folder
 doesn't exist yet); older `SnapIT_*.png` captures keep their names and still appear in the history.
 
 ## Layout
 
 ```
-src/Pixora/
+src/SnapLain/
   Capture/   ScreenCapture (GDI BitBlt, window enumeration), CaptureOverlay, CaptureService, CountdownWindow,
              TextRecognition (Windows OCR, read in strips)
-  Theme/     PixoraTheme.xaml (palette, icons, control styles), DarkChrome (dark title bar)
+  Theme/     SnapLainTheme.xaml (palette, icons, control styles), DarkChrome (dark title bar)
   IO/CaptureLibrary   screenshot folder: auto-save naming and history listing
   Capture/Scrolling/   ScrollingCapture (wheel-driven frame loop), Stitcher (shift detection + compositing), ScrollingHud
   Capture/Recording/   ScreenRecorder (GDI frame loop), Mp4Writer (Media Foundation Sink Writer, H.264 + AAC),
@@ -226,13 +234,13 @@ src/Pixora/
                GifExporter + GifWriter (median-cut palettes, changed-pixels-only frames, LZW)
   Editor/    AnnotationCanvas (render + input), EditorWindow, ResizeWindow, TextResultWindow, UndoStack,
              Model/ (annotations, document)
-  IO/        ProjectFile (.pixora save/load, export), PdfExport (A4 pages of JPEG slices)
+  IO/        ProjectFile (.snaplain save/load, export), PdfExport (A4 pages of JPEG slices)
   Settings/  AppSettings (settings.json), Hotkey, StartupRegistration (sign-in start), SettingsView (Settings page),
              UpdateService (GitHub releases check, download and run the setup)
   TrayIcon   notification-area icon and menu
   Sharing/   ShareService (print layout, MAPI email, WhatsApp, Windows share panel)
   Native/    P/Invoke declarations; MediaFoundation (Sink Writer) and CoreAudio (WASAPI) COM calls
-installer/   Pixora.iss (Inno Setup script), build.ps1 (publish + compile the setup exe),
+installer/   SnapLain.iss (Inno Setup script), build.ps1 (publish + compile the setup exe),
              msix/ + build-msix.ps1 (Microsoft Store package)
 docs/        Snagit study notes, .snag format notes, snag_dump.py
 ```
