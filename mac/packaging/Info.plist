@@ -29,7 +29,7 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>© Syed Muhammad Qasim. MIT License.</string>
+	<string>© SnapLain. MIT License.</string>
 	<!-- Mail (Share › Email) and Finder are driven through AppleScript; macOS asks once. -->
 	<key>NSAppleEventsUsageDescription</key>
 	<string>SnapLain uses Mail to attach a screenshot when you choose Share › Email, and Finder to show saved captures.</string>

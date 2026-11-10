@@ -17,7 +17,7 @@ public sealed record UpdateInfo(Version Version, string DownloadUrl, string Asse
 /// </summary>
 public static class UpdateService
 {
-    const string LatestRelease = "https://api.github.com/repos/qasimshah0321/PixoraCapture/releases/latest";
+    const string LatestRelease = "https://api.github.com/repos/qasimshah0321/SnapLain/releases/latest";
     static readonly TimeSpan CheckEvery = TimeSpan.FromHours(20);
 
     // Before the client: static fields are set up in this order, and the client's user agent names the version.

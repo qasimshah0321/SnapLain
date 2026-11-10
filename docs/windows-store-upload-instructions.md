@@ -47,7 +47,7 @@ Get-AppxPackage *SnapLain* | Remove-AppxPackage
 
 - **Pricing and availability:** Free; pick the markets (all markets is fine).
 - **Properties:** category *Photo & video* or *Productivity*.
-- **Privacy policy URL:** https://github.com/qasimshah0321/PixoraCapture/blob/main/PRIVACY.md
+- **Privacy policy URL:** https://github.com/qasimshah0321/SnapLain/blob/main/PRIVACY.md
 - **Age ratings:** complete the questionnaire (SnapLain has no user-generated content sharing, chat or purchases).
 - **Packages:** upload the `.msix` from step 4.
 - **Store listing:** description, feature list and screenshots (the ones in `screenshots/` work). Don't

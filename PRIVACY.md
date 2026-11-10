@@ -1,21 +1,82 @@
-# SnapLain privacy policy
+# SnapLain Privacy Policy
 
-_Last updated: 30 October 2026_
+_Effective date: 10 November 2026_
 
-SnapLain is a screen capture and annotation tool that runs entirely on your PC.
+SnapLain is a screen capture, screen recording and annotation app for Windows. This policy explains what
+information SnapLain handles, where it goes, and the choices you have. It applies to SnapLain from the Microsoft
+Store and to the version installed from our website or GitHub.
 
-- **No data collection.** SnapLain has no accounts, analytics, telemetry, ads or tracking, and it doesn't send
-  anything to its developer or to any server.
-- **Your captures stay on your PC.** Screenshots are saved to your Pictures folder (`SnapLain Screenshots`, or a
-  folder you choose), and settings to your user profile. They are only read and written by SnapLain on your device.
-- **Microphone and sound only while you record.** SnapLain uses the microphone and the computer's sound output only
-  during a screen recording you start, and only if you leave Microphone / System sound switched on for it. The
-  sound goes into the video file on your PC and nowhere else.
-- **Camera only when you turn it on.** If you switch on Camera for screen recordings, SnapLain opens the camera when
-  a recording starts and shows it in a bubble on your screen. The picture goes into the video file on your PC and
-  nowhere else. The camera turns off when you close the bubble.
-- **Sharing is your choice.** When you use Share (print, email, WhatsApp or the Windows share panel), SnapLain hands
-  the image to the app or printer you pick. What happens next is governed by that app's own privacy policy.
-- **Uninstalling** removes SnapLain; your saved captures are left in place for you to keep or delete.
+## Summary
 
-Questions: open an issue at https://github.com/qasimshah0321/PixoraCapture/issues
+**SnapLain does not collect, store, sell or share any personal information.** It has no accounts, sign-in,
+analytics, telemetry, crash reporting, advertising or tracking. Everything you capture stays on your PC unless you
+choose to share it.
+
+## Information SnapLain handles on your PC
+
+SnapLain works with the following only on your device. None of it is sent to us or to any server.
+
+| What | Why | Where it's kept |
+| --- | --- | --- |
+| Screenshots, screen recordings and exported GIFs/PDFs | The captures you make | Your Pictures folder (`SnapLain Screenshots`), or a folder you choose |
+| Your settings (shortcuts, save folder, recording options) | To remember your preferences | `%AppData%\SnapLain` in your user profile. The Store version keeps this in the app's private storage |
+| Video edit details (trims and cuts you make) | So you can come back to an edit | `%AppData%\SnapLain\VideoEdits` |
+| Clipboard | When you copy a capture or recognised text, or paste an image into the editor | The Windows clipboard, only when you use Copy or Paste |
+
+## Permissions SnapLain uses
+
+- **Screen capture:** only when you start a screenshot, scrolling capture or screen recording.
+- **Microphone:** only during a screen recording you start, if Microphone is switched on for it. The sound is saved
+  in the video file on your PC. While the Settings page is open, a level meter shows the input volume; that sound is
+  measured but never saved or sent.
+- **Camera:** only if you switch on Camera for screen recordings. The camera opens when a recording starts, appears
+  in a bubble on your screen and is saved only into your video file. It turns off when the bubble is closed.
+- **Run at startup:** only if you turn on *Start with Windows* in Settings.
+
+You can withdraw camera and microphone access at any time in **Windows Settings → Privacy & security**.
+
+## Text recognition (Copy text)
+
+The *Copy text* feature uses the text recognition engine built into Windows. It runs offline on your PC, and the
+text it finds goes only to your clipboard.
+
+## Sharing
+
+When you choose Share (print, email, WhatsApp or the Windows share panel), SnapLain passes the image to the app,
+website or printer you pick. From then on that service's own privacy policy applies. SnapLain doesn't share anything
+without you choosing to.
+
+## Internet connections
+
+- **Microsoft Store version:** SnapLain makes no internet connections of its own. The Microsoft Store delivers
+  updates, under [Microsoft's Privacy Statement](https://privacy.microsoft.com/privacystatement).
+- **Website/GitHub version:** about once a day, SnapLain asks GitHub's public releases API whether a newer version
+  exists. The request includes only the SnapLain version number. As with any web request, GitHub can see your IP
+  address, which is covered by [GitHub's Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+  You can turn this check off in Settings.
+
+## Data retention and deletion
+
+We hold none of your data, so there's nothing for us to keep or delete. Your captures stay in your capture folder
+until you delete them. Uninstalling SnapLain removes the app and its settings (the Store version removes its private
+storage automatically) but leaves your saved captures for you to keep or delete.
+
+## Children
+
+SnapLain doesn't collect personal information from anyone, including children under 13.
+
+## Security
+
+Because your captures never leave your device through SnapLain, they're protected by your Windows account and
+device security.
+
+## Changes to this policy
+
+If SnapLain's handling of information changes, we'll update this policy and its effective date before the change
+ships. The current version is always available on the
+[SnapLain privacy policy page](https://github.com/qasimshah0321/SnapLain/blob/main/PRIVACY.md).
+
+## Contact
+
+For privacy questions or requests, open an issue on
+[SnapLain's support page](https://github.com/qasimshah0321/SnapLain/issues).
