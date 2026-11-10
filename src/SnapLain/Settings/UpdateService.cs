@@ -13,7 +13,7 @@ public sealed record UpdateInfo(Version Version, string DownloadUrl, string Asse
 /// <summary>
 /// Looks for a newer release of SnapLain on GitHub and installs it: downloads the setup (or the zip holding it),
 /// starts it and lets SnapLain close so it can be replaced. Only the public releases API is called; nothing about the
-/// PC or the user is sent. Store installs are updated by the Microsoft Store instead.
+/// PC or the user is sent. Store and MSI installs are updated by their own installers instead.
 /// </summary>
 public static class UpdateService
 {
@@ -33,8 +33,17 @@ public static class UpdateService
         return client;
     }
 
-    /// <summary>False for the Microsoft Store package, which the Store keeps up to date.</summary>
-    public static bool CanUpdate => !StartupRegistration.IsPackaged;
+    /// <summary>
+    /// installer\build-msi.ps1 puts this file next to SnapLain.exe. An MSI install is updated with a newer MSI; the
+    /// GitHub setup would add a second, separate copy, so the update check is off for it.
+    /// </summary>
+    public const string MsiMarkerFile = "InstalledByMsi.txt";
+
+    /// <summary>Installed from the SnapLain MSI.</summary>
+    public static bool IsMsiInstall { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, MsiMarkerFile));
+
+    /// <summary>False for the Microsoft Store package and the MSI, which are updated by their own installers.</summary>
+    public static bool CanUpdate => !StartupRegistration.IsPackaged && !IsMsiInstall;
 
     /// <summary>The update found by the last check, if any; shown in Settings.</summary>
     public static UpdateInfo? Available { get; private set; }

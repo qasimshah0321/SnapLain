@@ -1,0 +1,20 @@
+<!-- WiX 5 project for the SnapLain MSI. Build it with installer\build-msi.ps1, which publishes the app
+     self-contained (the .NET 8 runtime ships inside the MSI) and passes the version and publish folder. -->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>SnapLain</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <AppDir Condition="'$(AppDir)' == ''">$(MSBuildThisFileDirectory)publish</AppDir>
+    <DefineConstants>Version=$(Version);AppDir=$(AppDir);AssetsDir=$(MSBuildThisFileDirectory)..\..\src\SnapLain\Assets</DefineConstants>
+    <!-- ICE validation runs the Windows Installer validation service, which isn't available everywhere. -->
+    <SuppressValidation>true</SuppressValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

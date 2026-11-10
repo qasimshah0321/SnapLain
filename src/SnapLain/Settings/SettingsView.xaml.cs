@@ -305,7 +305,9 @@ public partial class SettingsView : UserControl
         if (!UpdateService.CanUpdate)
         {
             AutoUpdateToggle.IsEnabled = CheckUpdatesButton.IsEnabled = false;
-            VersionText.Text = $"Version {version}. The Microsoft Store keeps this SnapLain up to date.";
+            VersionText.Text = UpdateService.IsMsiInstall
+                ? $"Version {version}. This SnapLain was installed from an MSI; install a newer SnapLain MSI to update it."
+                : $"Version {version}. The Microsoft Store keeps this SnapLain up to date.";
             return;
         }
         VersionText.Text = $"Version {version}. Once a day, SnapLain asks GitHub whether a newer version is out, " +

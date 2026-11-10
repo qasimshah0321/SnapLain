@@ -5,6 +5,8 @@ obj/
 installer/publish/
 installer/Output/
 installer/msix/layout/
+installer/msi/publish/
+installer/msi/License.rtf
 installer/.tools/
 mac/packaging/Output/
 mac/packaging/.build/
