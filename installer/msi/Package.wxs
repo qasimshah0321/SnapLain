@@ -15,9 +15,9 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of SnapLain is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <!-- Windows 10 1809 (build 17763), the app's SupportedOSPlatformVersion. -->
-    <Launch Condition="Installed OR WindowsBuild &gt;= 17763"
-            Message="SnapLain needs Windows 10 version 1809 or later." />
+    <!-- No Windows-version launch condition: Windows Installer reports a compatibility version (WindowsBuild 9600,
+         VersionNT 603) on Windows 10 and 11, so a "build >= 17763" check refused every PC, the Store's test
+         machines included. The Store listing and the app's SupportedOSPlatformVersion set the minimum instead. -->
 
     <Icon Id="SnapLainIcon" SourceFile="$(AssetsDir)\snaplain.ico" />
     <Property Id="ARPPRODUCTICON" Value="SnapLainIcon" />

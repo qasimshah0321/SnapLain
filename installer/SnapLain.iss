@@ -1,5 +1,8 @@
 ; Inno Setup script for SnapLain. Build it with installer\build.ps1, which publishes the app first
 ; and passes the version from the project file; compiling this file on its own needs both.
+; build.ps1 -Store defines StoreBuild: the setup for a Microsoft Store MSI/EXE submission. That one carries the
+; .NET runtime (self-contained publish), installs for all users and needs no prerequisite, so it installs
+; silently with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- and registers in HKLM's Add or remove programs.
 
 #ifndef AppVersion
   #error Run installer\build.ps1 (or pass /DAppVersion=x.y.z and /DPublishDir=...) to compile.
@@ -21,9 +24,13 @@ VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+#ifdef StoreBuild
+PrivilegesRequired=admin
+#else
 ; Installs for the current user without an admin prompt; the first page offers "all users" too.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 1809, the app's SupportedOSPlatformVersion.
@@ -38,7 +45,11 @@ WizardSmallImageFile=..\src\SnapLain\Assets\mark.png
 AppMutex=Local\SnapLain.Instance,Local\Pixora.Instance
 CloseApplications=yes
 OutputDir=Output
+#ifdef StoreBuild
+OutputBaseFilename=SnapLain-Setup-{#AppVersion}-Store
+#else
 OutputBaseFilename=SnapLain-Setup-{#AppVersion}
+#endif
 Compression=lzma2/ultra64
 SolidCompression=yes
 
@@ -47,7 +58,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+#ifndef StoreBuild
+; An all-users setup runs as the administrator, whose HKCU may not be the signed-in user's; the app's own
+; Settings switch covers Start with Windows there.
 Name: "startup"; Description: "Start SnapLain when I sign in to Windows (runs in the tray)"; GroupDescription: "Startup:"; Flags: unchecked
+#endif
 
 [InstallDelete]
 ; Up to 0.8.0 the app shipped self-contained. Clear that runtime out of an upgraded folder: a leftover
@@ -69,14 +84,17 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
+#ifndef StoreBuild
 [Registry]
 ; Same per-user Run value the app's own "Start with Windows" switch writes (Settings/StartupRegistration.cs).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SnapLain"; ValueData: """{app}\{#AppExe}"" --background"; Tasks: startup
+#endif
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+#ifndef StoreBuild
 // The app is published framework-dependent, so it needs the .NET 8 Desktop Runtime (x64).
 // This link always points at Microsoft's latest 8.0 patch.
 const
@@ -105,6 +123,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
+  Params: String;
 begin
   Result := '';
   if DesktopRuntimeInstalled then
@@ -125,8 +144,13 @@ begin
     DownloadPage.Hide;
   end;
 
-  // The runtime installs for all users and asks for administrator approval itself.
-  if not ShellExec('', ExpandConstant('{tmp}\' + RuntimeFile), '/install /passive /norestart', '',
+  // The runtime installs for all users and asks for administrator approval itself. A silent setup
+  // installs it without a window too.
+  if WizardSilent then
+    Params := '/install /quiet /norestart'
+  else
+    Params := '/install /passive /norestart';
+  if not ShellExec('', ExpandConstant('{tmp}\' + RuntimeFile), Params, '',
     SW_SHOW, ewWaitUntilTerminated, ResultCode) then
     Result := 'Could not start the .NET 8 Desktop Runtime installer: ' + SysErrorMessage(ResultCode)
   // 3010 and 1641 mean installed but a restart is due; 1638 means a newer copy is already there.
@@ -136,6 +160,7 @@ begin
     Result := 'The .NET 8 Desktop Runtime was not installed (code ' + IntToStr(ResultCode) + '). ' +
       'Install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again.';
 end;
+#endif
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin

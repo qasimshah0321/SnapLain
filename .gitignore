@@ -3,6 +3,7 @@ obj/
 .vs/
 *.user
 installer/publish/
+installer/publish-store/
 installer/Output/
 installer/msix/layout/
 installer/msi/publish/
