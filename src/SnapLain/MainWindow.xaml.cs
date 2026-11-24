@@ -336,13 +336,14 @@ public partial class MainWindow : Window
             string text = await TextRecognition.RecognizeAsync(image);
             if (text.Length == 0)
             {
-                Notify("No text found", "SnapLain couldn't find any text in that area.");
+                // Said in a window, not a tray notification: Windows hides those when notifications are off.
+                MessageBox.Show("SnapLain couldn't find any text in that area.", "SnapLain",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            Clipboard.SetText(text);
-            int lines = text.Split('\n').Length;
-            string preview = text.Length > 120 ? text[..117] + "…" : text;
-            Notify($"Copied {lines} line{(lines == 1 ? "" : "s")} of text", preview);
+            bool copied = TrySetClipboardText(text);
+            // The text is shown, as from the editor, so it can be checked and part of it copied.
+            ShowTextResult(text, copied);
         }
         catch (TextRecognition.NoLanguageException ex)
         {
@@ -350,11 +351,47 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
         {
-            Notify("The text couldn't be read", ex.Message);
+            MessageBox.Show($"The text couldn't be read: {ex.Message}", "SnapLain", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
             _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Opens the window with the text read from the screen, over this window when it's open, else on its own
+    /// (centred, with a taskbar button, since nothing else of SnapLain is on screen).
+    /// </summary>
+    internal TextResultWindow ShowTextResult(string text, bool copied)
+    {
+        var window = new TextResultWindow(text, copied);
+        if (IsVisible)
+            window.Owner = this;
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.ShowInTaskbar = true;
+        }
+        window.Show();
+        window.Activate();
+        return window;
+    }
+
+    /// <summary>
+    /// Puts text on the clipboard; false if another program keeps the clipboard open (WPF already retries for
+    /// about a second before giving up).
+    /// </summary>
+    internal static bool TrySetClipboardText(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            return true;
+        }
+        catch (COMException)
+        {
+            return false;
         }
     }
 

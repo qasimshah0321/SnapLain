@@ -1036,10 +1036,10 @@ public partial class EditorWindow : Window
                 StatusText.Text = "No text was found in the picture.";
                 return;
             }
-            Clipboard.SetText(text);
+            bool copied = MainWindow.TrySetClipboardText(text);
             int lines = text.Split('\n').Length;
-            StatusText.Text = $"Copied {lines} line{(lines == 1 ? "" : "s")} of text.";
-            new TextResultWindow(text) { Owner = this }.Show();
+            StatusText.Text = copied ? $"Copied {lines} line{(lines == 1 ? "" : "s")} of text." : $"Read {lines} line{(lines == 1 ? "" : "s")} of text.";
+            new TextResultWindow(text, copied) { Owner = this }.Show();
         }
         catch (Capture.TextRecognition.NoLanguageException ex)
         {

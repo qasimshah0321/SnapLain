@@ -10,9 +10,9 @@ namespace SnapLain.Editor;
 /// </summary>
 public sealed class TextResultWindow : Window
 {
-    public TextResultWindow(string text)
+    public TextResultWindow(string text, bool copied = true)
     {
-        Title = "Text from the picture — SnapLain";
+        Title = "Copied text — SnapLain";
         Width = 520;
         Height = 440;
         MinWidth = 320;
@@ -33,7 +33,9 @@ public sealed class TextResultWindow : Window
         };
         var status = new TextBlock
         {
-            Text = "Copied to the clipboard. Edit it here if something was misread, or select part of it.",
+            Text = copied
+                ? "Copied to the clipboard. Edit it here if something was misread, or select part of it."
+                : "Another program had the clipboard open, so nothing was copied yet. Press Copy to copy it.",
             Foreground = (Brush)FindResource("MutedBrush"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -41,9 +43,16 @@ public sealed class TextResultWindow : Window
         copy.Click += (_, _) =>
         {
             string selected = box.SelectionLength > 0 ? box.SelectedText : box.Text;
-            if (selected.Length > 0)
-                Clipboard.SetText(selected);
-            status.Text = box.SelectionLength > 0 ? "The selected text was copied." : "All the text was copied.";
+            try
+            {
+                if (selected.Length > 0)
+                    Clipboard.SetText(selected);
+                status.Text = box.SelectionLength > 0 ? "The selected text was copied." : "All the text was copied.";
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                status.Text = "Another program has the clipboard open. Press Copy again in a moment.";
+            }
         };
         var close = new Button { Content = "Close", IsCancel = true, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
         close.Click += (_, _) => Close();

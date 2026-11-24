@@ -13,6 +13,15 @@ namespace SnapLain.Capture;
 /// </summary>
 public static class TextRecognition
 {
+    /// <summary>Pictures at most this tall (a line or a few) are a small selection, read at several sizes.</summary>
+    const int SmallHeight = 100;
+
+    /// <summary>
+    /// The sizes a small selection is read at. The engine misreads or misses small text at one size and reads it
+    /// at another, never at the same size for every picture, so the reading most sizes agree on is kept.
+    /// </summary>
+    static readonly double[] SmallScales = [2, 3, 4, 6, 8, 10];
+
     /// <summary>Thrown when Windows has no OCR language to read with.</summary>
     public sealed class NoLanguageException : Exception
     {
@@ -35,6 +44,9 @@ public static class TextRecognition
         var pixels = ToBgra(image, out int width, out int height);
         int max = (int)OcrEngine.MaxImageDimension;
 
+        if (height <= SmallHeight && width * 2 <= max)
+            return await RecognizeSmallAsync(engine, image, max);
+
         // Screen text is small, and reads much better enlarged (the picture is read in strips, so its height doesn't
         // matter); very wide pictures are shrunk to what the engine takes.
         double scale = width * 2 <= max ? 2 : width > max ? (double)max / width : 1;
@@ -51,6 +63,26 @@ public static class TextRecognition
             top = bottom;
         }
         return text.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Reads a small selection (a word, a label, a line or two) at each of <see cref="SmallScales"/> and keeps the
+    /// reading most of them agree on, the longer one on a tie. Each pass takes milliseconds at this size.
+    /// </summary>
+    static async Task<string> RecognizeSmallAsync(OcrEngine engine, BitmapSource image, int max)
+    {
+        var readings = new List<string>();
+        foreach (double scale in SmallScales.Where(s => image.PixelWidth * s <= max && image.PixelHeight * s <= max))
+        {
+            using var bitmap = MakeBitmap(image, 0, image.PixelHeight, scale);
+            var result = await engine.RecognizeAsync(bitmap);
+            string text = string.Join(Environment.NewLine, result.Lines.Select(l => l.Text)).Trim();
+            if (text.Length > 0)
+                readings.Add(text);
+        }
+        return readings.GroupBy(t => t)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length)
+            .Select(g => g.Key).FirstOrDefault() ?? "";
     }
 
     static byte[] ToBgra(BitmapSource image, out int width, out int height)
