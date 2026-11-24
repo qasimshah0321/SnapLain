@@ -456,7 +456,9 @@ public partial class MainWindow : Window
             string path = CaptureLibrary.NewPath(DateTime.Now, ".mp4");
             Directory.CreateDirectory(CaptureLibrary.Folder);
             CaptureLibrary.DeleteUnfinishedRecordings();
-            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound, camera);
+            var settings = AppSettings.Current;
+            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound, camera,
+                new RecordingOptions(settings.CursorHighlight, settings.ClickRings, settings.ReduceNoise));
             hud.StopRequested += recorder.Stop;
             hud.PauseChanged += paused => recorder.IsPaused = paused;
             _recorder = recorder;

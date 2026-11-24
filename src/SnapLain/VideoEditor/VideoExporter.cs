@@ -7,14 +7,14 @@ namespace SnapLain.VideoEditor;
 
 /// <summary>
 /// Writes an edited copy of a recording: decodes it with the Media Foundation Source Reader, keeps the trimmed
-/// part, blends the text into each frame and encodes the result with <see cref="Mp4Writer"/>. Sound is decoded
+/// part, zooms where asked, blends the text into each frame and encodes the result with <see cref="Mp4Writer"/>. Sound is decoded
 /// and encoded again too. Runs on a worker thread; the text must be rendered beforehand on the UI thread.
 /// </summary>
 public static unsafe class VideoExporter
 {
     /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up.</param>
     public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
-        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
+        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null)
     {
         if (parts.Count == 0)
             throw new ArgumentException("Nothing of the video is left to export.");
@@ -27,7 +27,7 @@ public static unsafe class VideoExporter
                 // H.264 needs even sizes; an odd edge row or column is dropped.
                 int width = reader.Width & ~1, height = reader.Height & ~1;
                 using var writer = new Mp4Writer(temp, width, height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
-                Copy(reader, writer, width, height, Part.Plan(parts), texts, progress, cancel);
+                Copy(reader, writer, width, height, Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel);
                 writer.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -58,8 +58,9 @@ public static unsafe class VideoExporter
     }
 
     static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, List<Part> parts,
-        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
+        IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel)
     {
+        uint[] scratch = Array.Empty<uint>();
         long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
         var frame = Marshal.AllocHGlobal(width * height * 4);
         try
@@ -86,6 +87,7 @@ public static unsafe class VideoExporter
                         if (!decoded)
                         {
                             CopyFrame(sample, reader, (uint*)frame, width, height);
+                            ZoomView.At(zooms, TimeSpan.FromTicks(sample.Time), width, height).Apply((uint*)frame, width, height, ref scratch);
                             BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
                             decoded = true;
                         }
@@ -196,7 +198,8 @@ public sealed unsafe class VideoReader : IDisposable
     bool _started;
 
     /// <param name="audio">False to decode the picture only (for a GIF, which has no sound).</param>
-    public VideoReader(string path, bool audio = true)
+    /// <param name="picture">False to decode the sound only (for captions).</param>
+    public VideoReader(string path, bool audio = true, bool picture = true)
     {
         Startup();
         _started = true;
@@ -215,7 +218,8 @@ public sealed unsafe class VideoReader : IDisposable
             }
             Duration = GetDuration(_reader);
             SetStreamSelection(_reader, MF_SOURCE_READER_ALL_STREAMS, false);
-            OpenVideo();
+            if (picture)
+                OpenVideo();
             if (audio)
                 OpenAudio();
         }

@@ -12,7 +12,7 @@ public static unsafe class GifExporter
     public const int FramesPerSecond = 12;
 
     public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
-        IReadOnlyList<RenderedText> texts, int maxWidth, IProgress<double>? progress, CancellationToken cancel)
+        IReadOnlyList<RenderedText> texts, int maxWidth, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null)
     {
         if (parts.Count == 0)
             throw new ArgumentException("Nothing of the video is left to export.");
@@ -25,7 +25,7 @@ public static unsafe class GifExporter
                 int width = reader.Width, height = reader.Height;
                 int outW = Math.Min(width, maxWidth), outH = Math.Max(1, (int)Math.Round((double)height * outW / width));
                 var gif = new GifWriter(file, outW, outH);
-                Write(reader, gif, width, height, outW, outH, VideoExporter.Part.Plan(parts), texts, progress, cancel);
+                Write(reader, gif, width, height, outW, outH, VideoExporter.Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel);
                 gif.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -38,8 +38,9 @@ public static unsafe class GifExporter
     }
 
     static void Write(VideoReader reader, GifWriter gif, int width, int height, int outW, int outH,
-        List<VideoExporter.Part> parts, IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel)
+        List<VideoExporter.Part> parts, IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel)
     {
+        uint[] scratch = Array.Empty<uint>();
         long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
         long step = TimeSpan.TicksPerSecond / FramesPerSecond;
         long nextFrame = 0; // the time in the GIF of the next frame to add
@@ -71,6 +72,7 @@ public static unsafe class GifExporter
                         if (!decoded)
                         {
                             VideoExporter.CopyFrame(sample, reader, (uint*)frame, width, height);
+                            ZoomView.At(zooms, TimeSpan.FromTicks(sample.Time), width, height).Apply((uint*)frame, width, height, ref scratch);
                             VideoExporter.BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
                             Scale((uint*)frame, width, height, scaled, outW, outH, xs, ys);
                             decoded = true;

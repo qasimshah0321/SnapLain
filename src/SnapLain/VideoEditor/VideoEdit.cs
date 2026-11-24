@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace SnapLain.VideoEditor;
 
 /// <summary>
-/// The edits made to one recording: a trim and text shown over the video. The recording itself is never
+/// The edits made to one recording: a trim, cuts, zooms and text shown over the video. The recording itself is never
 /// changed; exporting writes a new video with the edits applied. Times are positions in the original recording.
 /// </summary>
 public sealed class VideoEdit
@@ -19,10 +19,13 @@ public sealed class VideoEdit
     /// <summary>Sections taken out of the middle of the video; they may overlap each other and the trim.</summary>
     public List<CutRange> Cuts { get; set; } = new();
 
+    /// <summary>Stretches shown zoomed in on a spot.</summary>
+    public List<ZoomRange> Zooms { get; set; } = new();
+
     public TimeSpan EndWithin(TimeSpan duration) => TrimEnd is TimeSpan end && end < duration ? end : duration;
 
     public bool IsEmpty(TimeSpan duration) =>
-        TrimStart <= TimeSpan.Zero && EndWithin(duration) >= duration && Texts.Count == 0 && Cuts.Count == 0;
+        TrimStart <= TimeSpan.Zero && EndWithin(duration) >= duration && Texts.Count == 0 && Cuts.Count == 0 && Zooms.Count == 0;
 
     /// <summary>The parts of the recording the edited video keeps, in order: the trimmed range less the cuts.</summary>
     public List<(TimeSpan Start, TimeSpan End)> KeptParts(TimeSpan duration)
@@ -71,7 +74,7 @@ public sealed class VideoEdit
 
     // ---- kept per recording in %AppData%\SnapLain\VideoEdits, by file name (recording names are unique) ----
 
-    static readonly string Folder = Path.Combine(
+    internal static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SnapLain", "VideoEdits");
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -146,6 +149,9 @@ public sealed class TextOverlay
 
     /// <summary>Fades in and out instead of appearing and disappearing at once.</summary>
     public bool Fade { get; set; } = true;
+
+    /// <summary>Made by Captions from what's said, so making captions again replaces it.</summary>
+    public bool Caption { get; set; }
 
     public static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(250);
     public static readonly TimeSpan MinimumLength = TimeSpan.FromMilliseconds(200);

@@ -16,7 +16,8 @@ pick a colour and width at the top right; save, export, copy, or use **Share** t
 ![SnapLain editor](screenshots/editor.png)
 
 **Video editor**: put text over a recording, drag it on the video and set when it shows on the timeline;
-trim the start and end with the yellow grips, then **Export video** to save a new MP4.
+zoom in on what matters (or let **Auto zoom** follow your clicks), add **captions** of what you said, trim the
+start and end with the yellow grips, then **Export video** to save a new MP4.
 
 ![SnapLain video editor](screenshots/VideoEditor.png)
 
@@ -45,6 +46,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   **3-second countdown** on or off. Each sound source has a **live level meter**, so you can check your voice is picked
   up; a missing or blocked device says so under its switch. **Choose the microphone** when there are several (a headset,
   a USB mic); if it's unplugged, recordings use the Windows default instead
+- **Reduce background noise** (under Microphone, on by default): fans, hum, hiss and room noise are turned down so
+  your voice stands out, as in call apps. It runs on the PC as you record and leaves a clean voice as it is
+- **Show clicks** (on by default): a ring spreads from each click, red for left and blue for right.
+  **Highlight the pointer** puts a soft yellow circle behind it, so viewers can follow it
 - **Camera** (Settings › Screen recording › Camera): your laptop camera in a **bubble on the video**, with
   **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
   - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
@@ -62,8 +67,12 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
   if a sound source can't be opened, recording carries on without it and a notification says why
-- A small toolbar shows the time with **Pause/Resume** and **Stop**; a red outline marks the area. Neither appears in
-  the video, and the toolbar never takes focus from the app being recorded (drag it aside if it's in the way)
+- A small toolbar shows the time with **Draw**, **Pause/Resume** and **Stop**; a red outline marks the area. Neither
+  appears in the video, and the toolbar never takes focus from the app being recorded (drag it aside if it's in the way)
+- **Draw on the screen while recording**: press the pen on the toolbar and draw with a **pen**, **arrow**, **box** or
+  **highlighter** in five colours; the drawing is in the video. Drawings fade after 3 seconds, or tick **Keep** to keep
+  them until **Clear**. Right-click (or the pen again) goes back to using your apps
+- Every click is noted with the recording, so the video editor can zoom in on it
 - Stop from the toolbar, the tray menu (**Stop recording**) or the recording shortcut (Ctrl+Alt+R; it also cancels the
   countdown). The video is saved to the
   screenshot folder as `SnapLain_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
@@ -74,6 +83,13 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   place. Size, colour, bold, a background box (or an outline that stays readable on any picture) and fade in/out
 - A **timeline** shows each text as a bar: drag it to change when the text shows, or drag its ends; edges snap to
   the playhead. Exact times can be typed too
+- **Zoom**: **Zoom** (Z) zooms in from the playhead; drag the box on the video to choose the spot and **How close**
+  (1.2× to 4×), and the bar's ends on the timeline to choose when. It eases in and out smoothly. **Auto zoom** places
+  a zoom on each run of clicks made while recording (shown as dots on the video track), panning straight from one
+  to the next; zooms you placed yourself are kept. Text stays where you put it while the picture zooms
+- **Captions**: **Add captions** writes down what's said, with Windows' own speech recognition (offline, nothing
+  leaves the PC), as short timed captions along the bottom of the video, sharing one lane on the timeline. Click one
+  to correct it like any text. Exporting also saves them beside the video as a subtitles file (`.srt`)
 - **Trim**: drag the yellow handles of the video track, or press **I** / **O** to start or end at the playhead
 - **Cut out** a part in the middle: **Cut out** (X) marks a section from the playhead in red on the video track; drag
   its ends or the whole section to fit, and **Del** puts it back. Playback jumps over cuts, so you hear and see the
@@ -83,7 +99,7 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Export video** (Ctrl+E) writes a new `…_edited.mp4` next to the recording, which is never changed. The preview
   and the export draw the text the same way, so the video looks exactly like the editor. Exporting runs faster than
   real time on the graphics card's encoder, with a progress bar and Cancel
-- **Export GIF**: the edited video (trim, cuts and text) as an animated GIF that loops, Small (480 px), Medium (800 px),
+- **Export GIF**: the edited video (trim, cuts, zooms and text) as an animated GIF that loops, Small (480 px), Medium (800 px),
   Large (1280 px) or full size, at 12 frames a second and without sound. Each frame has its own 255-colour palette and
   only what changed is stored, so screen recordings stay small
 
@@ -97,7 +113,8 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - Capture and record-screen shortcuts: click a box and press a new combination (needs Ctrl/Alt/Shift/Win, except
   F1–F24, Print Screen, Pause and Scroll Lock); shortcuts already taken by another app, or by the other action, are refused
 - Delayed capture: how long it waits
-- Screen recording: microphone (and which one), system sound and countdown on/off, with live level meters
+- Screen recording: microphone (and which one), background noise reduction, system sound, countdown, show clicks
+  and pointer highlight, with live level meters
 - Save location for captures, with an offer to move existing captures to the new folder
 - Start with Windows: SnapLain starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
@@ -251,7 +268,8 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
-- Video editor: arrows and shapes, blur a region, zoom, image watermark, captions
+- Video editor: arrows and shapes, blur a region, image watermark
+- More from `docs/recording-feature-gaps.md`: 60 fps, keystroke display, speed changes, silence removal
 - Interface in other languages
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

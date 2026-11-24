@@ -104,6 +104,11 @@
                                 <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
                             </StackPanel>
                         </Button>
+                        <CheckBox x:Name="NoiseToggle" Style="{StaticResource ToggleSwitch}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                  Checked="RecordOption_Changed" Unchecked="RecordOption_Changed"
+                                  ToolTip="Turns down steady sounds such as fans, hum and hiss, so your voice stands out">
+                            <TextBlock Text="Reduce background noise" VerticalAlignment="Center"/>
+                        </CheckBox>
                     </WrapPanel>
                     <DockPanel Margin="0,12,0,0">
                         <Grid x:Name="SoundMeterTrack" DockPanel.Dock="Right" Width="120" Height="4" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -169,6 +174,20 @@
                         <StackPanel>
                             <TextBlock Text="3-second countdown" FontWeight="SemiBold"/>
                             <TextBlock Text="Time to get ready after you press Record" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="ClickRingsToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
+                              Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                        <StackPanel>
+                            <TextBlock Text="Show clicks" FontWeight="SemiBold"/>
+                            <TextBlock Text="A ring spreads from each click: red for left, blue for right" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="CursorHighlightToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
+                              Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                        <StackPanel>
+                            <TextBlock Text="Highlight the pointer" FontWeight="SemiBold"/>
+                            <TextBlock Text="A soft yellow circle behind it, so it's easy to follow" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                         </StackPanel>
                     </CheckBox>
                     <TextBlock x:Name="RecordingStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>

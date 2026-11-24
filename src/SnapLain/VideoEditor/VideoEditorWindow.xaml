@@ -148,6 +148,38 @@
                         </StackPanel>
                     </Button>
 
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource GhostButton}" Click="AddZoom_Click" Padding="8,7" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                ToolTip="Zoom in at the playhead (Z): then drag the box on the video to choose the spot, and the bar's ends on the timeline">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconFit}" Width="14" Height="14"/>
+                                <TextBlock Text="Zoom" Margin="7,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                                    <TextBlock Text="Z" Foreground="{StaticResource FaintBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="AutoZoomButton" Grid.Column="2" Style="{StaticResource GhostButton}" Click="AutoZoom_Click" Padding="8,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                ToolTip="Zoom in on each click made while recording, and back out between them">
+                            <TextBlock Text="Auto zoom"/>
+                        </Button>
+                    </Grid>
+
+                    <Button x:Name="CaptionsButton" Style="{StaticResource GhostButton}" Click="Captions_Click" Padding="8,7" Margin="0,8,0,0"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" HorizontalAlignment="Stretch"
+                            ToolTip="Write down what's said as captions, with Windows' own speech recognition (offline). Check them: click one to correct it.">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconChat}" Width="14" Height="14"/>
+                            <TextBlock x:Name="CaptionsButtonText" Text="Add captions" Margin="7,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+
                     <StackPanel x:Name="NoSelectionPanel" Margin="2,18,2,0">
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5" LineHeight="19"
                                    Text="Add text, then drag it on the video to place it, and drag its bar on the timeline to choose when it shows."/>
@@ -155,6 +187,10 @@
                                    Text="To trim, drag the yellow handles at the ends of the video track, or press I and O at the playhead."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="To take out a part in the middle, press Cut out (X), then drag the red section's ends on the timeline."/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
+                                   Text="To show something up close, press Zoom (Z), or Auto zoom to zoom in on every click made while recording."/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
+                                   Text="Add captions writes down what's said. They go in the video, and next to it as a subtitles file (.srt) when you export."/>
                         <Border x:Name="CutPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="12,10" CornerRadius="8"
                                 Background="{StaticResource Surface2Brush}">
                             <StackPanel>
@@ -173,6 +209,29 @@
                                 </Button>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ZoomPanel" Visibility="Collapsed" Margin="0,18,0,0">
+                        <TextBlock Text="ZOOM" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock x:Name="ZoomTimesText" Margin="0,6,0,0" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" LineHeight="18"
+                                   Text="Drag the box on the video to choose what to zoom in on. Drag the bar's ends on the timeline to change when."/>
+                        <TextBlock Text="HOW CLOSE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
+                        <DockPanel Margin="0,4,0,0">
+                            <TextBlock x:Name="ZoomScaleText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
+                            <Slider x:Name="ZoomScaleSlider" Minimum="1.2" Maximum="4" VerticalAlignment="Center" ValueChanged="ZoomScale_Changed"
+                                    IsMoveToPointEnabled="True" SmallChange="0.1" LargeChange="0.5"/>
+                        </DockPanel>
+                        <Button Style="{StaticResource GhostButton}" Click="DeleteZoom_Click" HorizontalAlignment="Left" Margin="-4,16,0,0" Padding="8,5"
+                                ToolTip="Remove this zoom (Del)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Remove zoom" Foreground="{StaticResource SparkBrush}"/>
+                                <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                                    <TextBlock Text="Del" Foreground="{StaticResource FaintBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
                     <StackPanel x:Name="TextPanel" Visibility="Collapsed" Margin="0,18,0,0">
@@ -251,11 +310,14 @@
         <!-- The video, with the text over it at the video's own pixel size, scaled to fit. -->
         <Grid Background="{StaticResource CanvasBrush}" ClipToBounds="True">
             <Viewbox Margin="24" Stretch="Uniform">
-                <Grid x:Name="Stage" Width="1280" Height="720" Background="Black">
+                <Grid x:Name="Stage" Width="1280" Height="720" Background="Black" ClipToBounds="True">
                     <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" Stretch="Fill"
                                   MediaOpened="Player_Opened" MediaFailed="Player_Failed" MediaEnded="Player_Ended"/>
                     <Canvas x:Name="OverlayLayer" Background="Transparent" ClipToBounds="True"
                             MouseLeftButtonDown="Overlay_MouseDown" MouseMove="Overlay_MouseMove" MouseLeftButtonUp="Overlay_MouseUp">
+                        <!-- The part of the picture the selected zoom shows: dims the rest, dragged to move the zoom. -->
+                        <Path x:Name="ZoomShade" Fill="#80000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                        <Rectangle x:Name="ZoomFrame" Stroke="#FF14B8A6" Fill="Transparent" Visibility="Collapsed" Cursor="SizeAll"/>
                         <Rectangle x:Name="SelectionFrame" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/>
                     </Canvas>
                 </Grid>

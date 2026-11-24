@@ -2,6 +2,13 @@
 
 SnapLain's own code is under the MIT license (see `LICENSE`). It includes the following third-party work.
 
+## System.Speech
+
+- Package: `System.Speech` 8.0.0 from NuGet (`System.Speech.dll`, installed next to `SnapLain.exe`)
+- Used for: captions in the video editor, through the speech recognition built into Windows
+- Source: Microsoft, https://github.com/dotnet/runtime
+- License: MIT, Copyright (c) .NET Foundation and Contributors
+
 ## MediaPipe Selfie Segmentation model
 
 - File: `src/SnapLain/Assets/Models/selfie_segmentation.onnx` (built into `SnapLain.dll`)

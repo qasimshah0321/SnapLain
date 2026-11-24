@@ -9,11 +9,13 @@ namespace SnapLain.VideoEditor;
 /// The editor's timeline: a time ruler, the video track with trim handles, and one lane per text showing when
 /// it is on screen. Click or drag to move the playhead; drag the yellow handles to trim; drag a text's bar to
 /// move it in time, or its ends to change when it appears and disappears. Sections cut out of the video show as
-/// red hatched blocks on the video track, moved and resized the same way.
+/// red hatched blocks on the video track, moved and resized the same way. Zooms have their own lane under
+/// the track, and the clicks noted while recording show as dots along the track's bottom edge.
 /// </summary>
 public sealed class VideoTimeline : FrameworkElement
 {
-    const double Side = 14, RulerHeight = 20, TrackTop = 22, TrackHeight = 34, LanesTop = TrackTop + TrackHeight + 8;
+    const double Side = 14, RulerHeight = 20, TrackTop = 22, TrackHeight = 34;
+    const double ZoomTop = TrackTop + TrackHeight + 6, ZoomHeight = 22, LanesTop = ZoomTop + ZoomHeight + 8;
     const double LaneHeight = 24, LaneGap = 4, Grip = 7, Snap = 6;
 
     static readonly Brush TrimBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xC9, 0x4D)));
@@ -22,13 +24,18 @@ public sealed class VideoTimeline : FrameworkElement
     static readonly Brush TextBarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x7C, 0x5C, 0xF6)));
     static readonly Brush TextBarDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0x7C, 0x5C, 0xF6)));
     static readonly Brush CutOutBrush = Frozen(MakeHatch());
+    static readonly Brush ZoomBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x14, 0xB8, 0xA6)));
+    static readonly Brush ZoomDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x80, 0x14, 0xB8, 0xA6)));
+    static readonly Brush LaneBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)));
+    static readonly Brush ClickBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF)));
     static readonly Pen CutEdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), 1.5));
 
-    enum Drag { None, Scrub, TrimStart, TrimEnd, Move, ResizeStart, ResizeEnd, CutMove, CutStart, CutEnd }
+    enum Drag { None, Scrub, TrimStart, TrimEnd, Move, ResizeStart, ResizeEnd, CutMove, CutStart, CutEnd, ZoomMove, ZoomStart, ZoomEnd }
 
     Drag _drag;
     TextOverlay? _dragText;
     CutRange? _dragCut;
+    ZoomRange? _dragZoom;
     TimeSpan _grabOffset, _grabLength;
     Point _pressedAt;
     bool _moved;
@@ -57,6 +64,19 @@ public sealed class VideoTimeline : FrameworkElement
         set { _selectedCut = value; InvalidateVisual(); }
     }
 
+    ZoomRange? _selectedZoom;
+    public ZoomRange? SelectedZoom
+    {
+        get => _selectedZoom;
+        set { _selectedZoom = value; InvalidateVisual(); }
+    }
+
+    /// <summary>A zoom was clicked (selected), or the selection moved off it (null).</summary>
+    public event Action<ZoomRange?>? ZoomSelectionChanged;
+
+    /// <summary>When clicks happened while recording, shown as dots on the video track.</summary>
+    public IReadOnlyList<TimeSpan> Clicks { get; set; } = Array.Empty<TimeSpan>();
+
     /// <summary>A cut was clicked (selected), or the selection moved off it (null).</summary>
     public event Action<CutRange?>? CutSelectionChanged;
 
@@ -80,8 +100,19 @@ public sealed class VideoTimeline : FrameworkElement
     protected override Size MeasureOverride(Size availableSize)
     {
         double width = double.IsInfinity(availableSize.Width) ? 600 : availableSize.Width;
-        return new Size(width, LanesTop + Math.Max(1, Edit.Texts.Count) * (LaneHeight + LaneGap) + 2);
+        return new Size(width, LanesTop + Math.Max(1, LaneCount) * (LaneHeight + LaneGap) + 2);
     }
+
+    /// <summary>Each text with its lane: captions all share the first, other texts get one each.</summary>
+    IEnumerable<(int Lane, TextOverlay Text)> Lanes()
+    {
+        bool captions = Edit.Texts.Any(t => t.Caption);
+        int next = captions ? 1 : 0;
+        foreach (var text in Edit.Texts)
+            yield return (text.Caption ? 0 : next++, text);
+    }
+
+    int LaneCount => Edit.Texts.Count(t => !t.Caption) + (Edit.Texts.Any(t => t.Caption) ? 1 : 0);
 
     // ---- time ⇄ x ----------------------------------------------------------------------------
 
@@ -151,16 +182,42 @@ public sealed class VideoTimeline : FrameworkElement
                 dc.DrawText(name, new Point(block.X + (block.Width - name.Width) / 2, block.Y + (block.Height - name.Height) / 2));
         }
 
+        // Clicks along the bottom of the track.
+        foreach (var click in Clicks)
+            dc.DrawEllipse(ClickBrush, null, new Point(X(click), TrackTop + TrackHeight - 5), 2.5, 2.5);
+
+        // Zoom lane.
+        dc.DrawRoundedRectangle(LaneBrush, null, new Rect(Side, ZoomTop, Usable, ZoomHeight), 5, 5);
+        if (Edit.Zooms.Count == 0)
+        {
+            var hint = Label(Clicks.Count > 0 ? "Zoom: press Z, or Auto zoom to zoom in on each click" : "Zoom: press Z to zoom in at the playhead", 11.5, faint, dip);
+            dc.DrawText(hint, new Point(Side + 8, ZoomTop + (ZoomHeight - hint.Height) / 2));
+        }
+        foreach (var zoom in Edit.Zooms)
+        {
+            var bar = ZoomRect(zoom);
+            bool selected = zoom == SelectedZoom;
+            dc.DrawRoundedRectangle(selected ? ZoomBrush : ZoomDimBrush, selected ? new Pen(Brushes.White, 1.5) : null, bar, 5, 5);
+            var name = Label($"Zoom {zoom.Scale:0.#}×", 11, Brushes.White, dip);
+            if (bar.Width > name.Width + 12)
+                dc.DrawText(name, new Point(bar.X + 6, bar.Y + (ZoomHeight - name.Height) / 2));
+            if (selected)
+            {
+                var grip = new Pen(Brushes.White, 2);
+                dc.DrawLine(grip, new Point(bar.Left + 3, bar.Top + 5), new Point(bar.Left + 3, bar.Bottom - 5));
+                dc.DrawLine(grip, new Point(bar.Right - 3, bar.Top + 5), new Point(bar.Right - 3, bar.Bottom - 5));
+            }
+        }
+
         // Text lanes.
         if (Edit.Texts.Count == 0)
         {
             var hint = Label("Text you add shows here: drag it to change when it appears", 11.5, faint, dip);
             dc.DrawText(hint, new Point(Side + 4, LanesTop + (LaneHeight - hint.Height) / 2));
         }
-        for (int i = 0; i < Edit.Texts.Count; i++)
+        foreach (var (lane, text) in Lanes())
         {
-            var text = Edit.Texts[i];
-            var bar = BarOf(i, text);
+            var bar = BarOf(lane, text);
             bool selected = text == Selected;
             dc.DrawRoundedRectangle(selected ? TextBarBrush : TextBarDimBrush, selected ? new Pen(Brushes.White, 1.5) : null, bar, 5, 5);
             if (bar.Width > 24)
@@ -190,6 +247,12 @@ public sealed class VideoTimeline : FrameworkElement
             g.LineTo(new Point(px, 8), true, false);
         }
         dc.DrawGeometry(Brushes.White, null, knob);
+    }
+
+    Rect ZoomRect(ZoomRange zoom)
+    {
+        double left = X(zoom.Start), right = Math.Max(left + 4, X(zoom.End));
+        return new Rect(left, ZoomTop, right - left, ZoomHeight);
     }
 
     Rect CutRect(CutRange cut)
@@ -248,18 +311,28 @@ public sealed class VideoTimeline : FrameworkElement
 
     // ---- mouse --------------------------------------------------------------------------------
 
-    (Drag, TextOverlay?) HitTest(Point p) => HitTest(p, out _);
+    (Drag, TextOverlay?) HitTest(Point p) => HitTest(p, out _, out _);
 
-    (Drag, TextOverlay?) HitTest(Point p, out CutRange? cutHit)
+    (Drag, TextOverlay?) HitTest(Point p, out CutRange? cutHit, out ZoomRange? zoomHit)
     {
         cutHit = null;
-        for (int i = Edit.Texts.Count - 1; i >= 0; i--)
+        zoomHit = null;
+        if (p.Y >= ZoomTop && p.Y <= ZoomTop + ZoomHeight)
+            for (int i = Edit.Zooms.Count - 1; i >= 0; i--)
+            {
+                var bar = ZoomRect(Edit.Zooms[i]);
+                if (p.X < bar.Left - Grip / 2 || p.X > bar.Right + Grip / 2)
+                    continue;
+                zoomHit = Edit.Zooms[i];
+                return (Math.Abs(p.X - bar.Left) <= Grip ? Drag.ZoomStart : Math.Abs(p.X - bar.Right) <= Grip ? Drag.ZoomEnd : Drag.ZoomMove, null);
+            }
+        foreach (var (lane, text) in Lanes().Reverse())
         {
-            var bar = BarOf(i, Edit.Texts[i]);
+            var bar = BarOf(lane, text);
             if (!new Rect(bar.X - Grip / 2, bar.Y, bar.Width + Grip, bar.Height).Contains(p))
                 continue;
             var drag = Math.Abs(p.X - bar.Left) <= Grip ? Drag.ResizeStart : Math.Abs(p.X - bar.Right) <= Grip ? Drag.ResizeEnd : Drag.Move;
-            return (drag, Edit.Texts[i]);
+            return (drag, text);
         }
         if (p.Y >= TrackTop - 2 && p.Y <= TrackTop + TrackHeight + 2)
         {
@@ -285,10 +358,26 @@ public sealed class VideoTimeline : FrameworkElement
         if (Duration.Ticks <= 0)
             return;
         var p = e.GetPosition(this);
-        (_drag, _dragText) = HitTest(p, out _dragCut);
+        (_drag, _dragText) = HitTest(p, out _dragCut, out _dragZoom);
         _pressedAt = p;
         _moved = false;
-        if (_dragCut is not null)
+        if (_dragZoom is null && SelectedZoom is not null && _drag != Drag.Scrub)
+        {
+            SelectedZoom = null;
+            ZoomSelectionChanged?.Invoke(null);
+        }
+        if (_dragZoom is not null)
+        {
+            SelectedZoom = _dragZoom;
+            Selected = null;
+            SelectedCut = null;
+            SelectionChanged?.Invoke(null);
+            CutSelectionChanged?.Invoke(null);
+            ZoomSelectionChanged?.Invoke(_dragZoom);
+            _grabOffset = TimeAt(p.X) - _dragZoom.Start;
+            _grabLength = _dragZoom.End - _dragZoom.Start;
+        }
+        else if (_dragCut is not null)
         {
             SelectedCut = _dragCut;
             Selected = null;
@@ -315,8 +404,9 @@ public sealed class VideoTimeline : FrameworkElement
         if (_drag == Drag.None || !IsMouseCaptured)
         {
             var (hover, _) = HitTest(p);
-            Cursor = hover is Drag.TrimStart or Drag.TrimEnd or Drag.ResizeStart or Drag.ResizeEnd or Drag.CutStart or Drag.CutEnd ? Cursors.SizeWE
-                : hover is Drag.Move or Drag.CutMove ? Cursors.Hand : Cursors.Arrow;
+            Cursor = hover is Drag.TrimStart or Drag.TrimEnd or Drag.ResizeStart or Drag.ResizeEnd or Drag.CutStart or Drag.CutEnd
+                    or Drag.ZoomStart or Drag.ZoomEnd ? Cursors.SizeWE
+                : hover is Drag.Move or Drag.CutMove or Drag.ZoomMove ? Cursors.Hand : Cursors.Arrow;
             return;
         }
         if (!_moved && Math.Abs(p.X - _pressedAt.X) < 3)
@@ -357,6 +447,19 @@ public sealed class VideoTimeline : FrameworkElement
                 _dragCut.Start = cutStart;
                 _dragCut.End = cutStart + _grabLength;
                 break;
+            case Drag.ZoomMove when _dragZoom is not null:
+                var zoomStart = Clamp(SnapToPlayhead(TimeAt(p.X) - _grabOffset, X(TimeAt(p.X) - _grabOffset)), TimeSpan.Zero, Duration - _grabLength);
+                _dragZoom.Start = zoomStart;
+                _dragZoom.End = zoomStart + _grabLength;
+                break;
+            case Drag.ZoomStart when _dragZoom is not null:
+                _dragZoom.Start = Clamp(at, TimeSpan.Zero, _dragZoom.End - ZoomRange.MinimumLength);
+                Seek?.Invoke(_dragZoom.Start);
+                break;
+            case Drag.ZoomEnd when _dragZoom is not null:
+                _dragZoom.End = Clamp(at, _dragZoom.Start + ZoomRange.MinimumLength, Duration);
+                Seek?.Invoke(_dragZoom.End);
+                break;
             case Drag.CutStart when _dragCut is not null:
                 _dragCut.Start = Clamp(at, TimeSpan.Zero, _dragCut.End - CutRange.MinimumLength);
                 Seek?.Invoke(_dragCut.Start);
@@ -375,15 +478,24 @@ public sealed class VideoTimeline : FrameworkElement
         // A click on a text that isn't on screen at the playhead shows it.
         if (!_moved && _dragText is not null && (Position < _dragText.Start || Position >= _dragText.End))
             Seek?.Invoke(_dragText.Start);
+        // A click on a zoom away from the playhead goes to where it's fully in.
+        if (!_moved && _dragZoom is not null && (Position < _dragZoom.Start || Position >= _dragZoom.End))
+            Seek?.Invoke(_dragZoom.Start + TimeSpan.FromTicks(Math.Min(ZoomRange.EaseTime.Ticks, (_dragZoom.End - _dragZoom.Start).Ticks / 2)));
         // A click on the track or ruler away from a cut lets go of the cut.
         if (!_moved && _drag == Drag.Scrub && SelectedCut is not null)
         {
             SelectedCut = null;
             CutSelectionChanged?.Invoke(null);
         }
+        if (!_moved && _drag == Drag.Scrub && SelectedZoom is not null)
+        {
+            SelectedZoom = null;
+            ZoomSelectionChanged?.Invoke(null);
+        }
         _drag = Drag.None;
         _dragText = null;
         _dragCut = null;
+        _dragZoom = null;
         ReleaseMouseCapture();
     }
 

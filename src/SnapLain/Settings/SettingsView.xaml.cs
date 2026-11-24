@@ -185,6 +185,9 @@ public partial class SettingsView : UserControl
         CountdownToggle.IsChecked = AppSettings.Current.RecordCountdown;
         CameraToggle.IsChecked = AppSettings.Current.RecordCamera;
         CameraMirrorToggle.IsChecked = AppSettings.Current.CameraMirror;
+        NoiseToggle.IsChecked = AppSettings.Current.ReduceNoise;
+        ClickRingsToggle.IsChecked = AppSettings.Current.ClickRings;
+        CursorHighlightToggle.IsChecked = AppSettings.Current.CursorHighlight;
         _showingRecording = false;
         ShowCameraChoices();
         ShowMicChoices();
@@ -199,6 +202,9 @@ public partial class SettingsView : UserControl
         AppSettings.Current.RecordCountdown = CountdownToggle.IsChecked == true;
         AppSettings.Current.RecordCamera = CameraToggle.IsChecked == true;
         AppSettings.Current.CameraMirror = CameraMirrorToggle.IsChecked == true;
+        AppSettings.Current.ReduceNoise = NoiseToggle.IsChecked == true;
+        AppSettings.Current.ClickRings = ClickRingsToggle.IsChecked == true;
+        AppSettings.Current.CursorHighlight = CursorHighlightToggle.IsChecked == true;
         SaveRecordingSettings();
         ShowCameraChoices();
         ShowMicChoices();

@@ -34,6 +34,15 @@ public sealed class AppSettings
     /// <summary>Screen recordings include what the computer plays; chosen on the recording bar.</summary>
     public bool RecordSystemSound { get; set; } = true;
 
+    /// <summary>The microphone goes through <see cref="Capture.Recording.NoiseReducer"/>: fans, hum and hiss turned down.</summary>
+    public bool ReduceNoise { get; set; } = true;
+
+    /// <summary>A soft yellow circle behind the pointer in recordings.</summary>
+    public bool CursorHighlight { get; set; }
+
+    /// <summary>A ring spreads from each click in recordings (red for left, blue for right).</summary>
+    public bool ClickRings { get; set; } = true;
+
     /// <summary>Screen recordings show the webcam in a bubble, drawn into the video where the bubble sits.</summary>
     public bool RecordCamera { get; set; }
 

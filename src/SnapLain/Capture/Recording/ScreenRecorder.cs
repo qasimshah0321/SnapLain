@@ -22,15 +22,19 @@ public sealed class ScreenRecorder
     readonly string _path;
     readonly bool _microphone, _systemSound;
     readonly CameraOverlay? _camera;
+    readonly RecordingOptions _options;
     readonly Stopwatch _clock = new();
     readonly TaskCompletionSource<TimeSpan> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly TaskCompletionSource<IReadOnlyList<string>> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     volatile bool _stopping, _paused;
 
     /// <param name="camera">Draws the camera picture into each frame while its bubble is shown.</param>
-    public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false, CameraOverlay? camera = null)
+    /// <param name="options">Pointer effects and sound clean-up; none when null.</param>
+    public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false, CameraOverlay? camera = null,
+        RecordingOptions? options = null)
     {
         _area = area;
+        _options = options ?? new RecordingOptions();
         _camera = camera;
         _path = path;
         _microphone = microphone;
@@ -84,8 +88,10 @@ public sealed class ScreenRecorder
         try
         {
             var problems = new List<string>();
-            using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId))
+            IReadOnlyList<RecordedClick> clicks;
+            using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId, _options.ReduceNoise))
             using (var grabber = new FrameGrabber(_area, Width, Height))
+            using (var cursor = new CursorEffects(_area, Width, Height, _options.CursorHighlight, _options.ClickRings, () => _clock.Elapsed, () => _paused))
             using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels))
             {
                 const long frameTicks = TimeSpan.TicksPerSecond / FramesPerSecond;
@@ -115,7 +121,8 @@ public sealed class ScreenRecorder
                         Thread.Sleep((int)Math.Max(1, ((written + 1) * frameTicks - _clock.Elapsed.Ticks) / TimeSpan.TicksPerMillisecond));
                         continue;
                     }
-                    grabber.Grab();
+                    var at = TimeSpan.FromTicks(index * frameTicks);
+                    grabber.Grab((pixels, pointer) => cursor.DrawInto(pixels, pointer, at));
                     _camera?.DrawInto(grabber.Pixels, Width, Height, _area);
                     writer.WriteFrame(grabber.Pixels, index * frameTicks, frameTicks);
                     written = index;
@@ -123,8 +130,10 @@ public sealed class ScreenRecorder
                 _clock.Stop();
                 audio.Pump(_clock.Elapsed.Ticks, final: true, writer.WriteAudio);
                 writer.Finish();
+                clicks = cursor.Clicks;
             }
             File.Move(partial, _path);
+            CursorEffects.Save(_path, Width, Height, clicks);
             _done.SetResult(_clock.Elapsed);
         }
         catch (Exception ex)
@@ -184,22 +193,31 @@ public sealed class ScreenRecorder
         // Even rounding alone (dropping the last column or row) isn't scaling.
         bool Scaled => _width < _area.Width - 1 || _height < _area.Height - 1;
 
-        public void Grab()
+        /// <param name="beforePointer">Draws into the frame (with the pointer's hot spot in frame pixels, null if
+        /// hidden) after the screen is copied and before the pointer goes on top.</param>
+        public void Grab(Action<IntPtr, (double X, double Y)?>? beforePointer = null)
         {
             // No CAPTUREBLT: under DWM layered windows are included anyway, and the flag makes the pointer flicker.
             if (Scaled)
                 StretchBlt(_memDc, 0, 0, _width, _height, _screenDc, _area.X, _area.Y, _area.Width, _area.Height, SRCCOPY);
             else
                 BitBlt(_memDc, 0, 0, _width, _height, _screenDc, _area.X, _area.Y, SRCCOPY);
-            DrawPointer();
+            var info = new CURSORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<CURSORINFO>() };
+            bool showing = GetCursorInfo(ref info) && (info.Flags & CURSOR_SHOWING) != 0 && info.Cursor != IntPtr.Zero;
+            if (beforePointer is not null)
+            {
+                GdiFlush(); // the copy must be in memory before drawing over it directly
+                beforePointer(Pixels, showing
+                    ? ((info.ScreenPos.X - _area.X + 0.5) * _scale, (info.ScreenPos.Y - _area.Y + 0.5) * _scale)
+                    : null);
+            }
+            if (showing)
+                DrawPointer(info);
             GdiFlush();
         }
 
-        void DrawPointer()
+        void DrawPointer(CURSORINFO info)
         {
-            var info = new CURSORINFO { Size = System.Runtime.InteropServices.Marshal.SizeOf<CURSORINFO>() };
-            if (!GetCursorInfo(ref info) || (info.Flags & CURSOR_SHOWING) == 0 || info.Cursor == IntPtr.Zero)
-                return;
             if (!_hotspots.TryGetValue(info.Cursor, out var hotspot))
             {
                 if (GetIconInfo(info.Cursor, out var icon))
@@ -228,3 +246,9 @@ public sealed class ScreenRecorder
         }
     }
 }
+
+/// <summary>Extras for a recording, chosen in Settings.</summary>
+/// <param name="CursorHighlight">A soft circle behind the pointer.</param>
+/// <param name="ClickRings">A ring spreads from each click.</param>
+/// <param name="ReduceNoise">The microphone goes through Windows' voice clean-up (noise and echo).</param>
+public sealed record RecordingOptions(bool CursorHighlight = false, bool ClickRings = false, bool ReduceNoise = false);

@@ -11,8 +11,9 @@ using static SnapLain.Native.NativeMethods;
 namespace SnapLain.Capture.Recording;
 
 /// <summary>
-/// Small toolbar shown while recording: a blinking dot, the recorded time, Pause/Resume and Stop. It never
-/// takes focus from the app being recorded, can be dragged aside, and is left out of the video.
+/// Small toolbar shown while recording: a blinking dot, the recorded time, Draw, Pause/Resume and Stop. It
+/// never takes focus from the app being recorded, can be dragged aside, and is left out of the video. Draw
+/// opens a row of pens and puts a <see cref="DrawingOverlay"/> over the area.
 /// </summary>
 public sealed class RecordingHud : Window
 {
@@ -66,8 +67,16 @@ public sealed class RecordingHud : Window
         _cameraIcon.ToolTip = "Recording the camera";
         ShowSources(microphone, systemSound, camera);
         row.Children.Add(new Border { Width = 1, Margin = new Thickness(8, 6, 4, 6), Background = (Brush)Application.Current.FindResource("BorderBrush") });
+        _draw = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = MakeIcon("ToolPen"), IsEnabled = false };
+        _draw.Click += (_, _) => SetDrawing(!_drawingOn);
+        row.Children.Add(_draw);
         row.Children.Add(_pause);
         row.Children.Add(stop);
+        _drawTools = BuildDrawTools();
+        var rows = new StackPanel();
+        rows.Children.Add(row);
+        rows.Children.Add(_drawTools);
+        ShowDrawState();
         Content = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x1B, 0x1D, 0x2A)),
@@ -75,7 +84,7 @@ public sealed class RecordingHud : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12, 4, 4, 4),
-            Child = row,
+            Child = rows,
             Cursor = Cursors.SizeAll,
             ToolTip = "Drag to move",
         };
@@ -93,6 +102,105 @@ public sealed class RecordingHud : Window
             SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         };
         ContentRendered += (_, _) => PlaceOutsideArea();
+        Closed += (_, _) => _overlay?.Close();
+    }
+
+    // ---- drawing on the screen ----
+
+    readonly Button _draw;
+    readonly FrameworkElement _drawTools;
+    readonly Dictionary<DrawTool, Button> _toolButtons = new();
+    readonly Ellipse _swatch = new() { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 1.5 };
+    CheckBox? _keep;
+    DrawingOverlay? _overlay;
+    DrawTool _tool = DrawTool.Pen;
+    int _colour;
+    bool _drawingOn;
+
+    /// <summary>Pens, colour, keep and clear: shown under the time while drawing is on.</summary>
+    FrameworkElement BuildDrawTools()
+    {
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-8, 2, 0, 2) };
+        foreach (var (tool, icon, tip) in new[]
+                 {
+                     (DrawTool.Pen, "ToolPen", "Pen · Shift for a straight line"),
+                     (DrawTool.Arrow, "ToolArrow", "Arrow"),
+                     (DrawTool.Rectangle, "ToolRect", "Box"),
+                     (DrawTool.Highlighter, "ToolHighlight", "Highlighter"),
+                 })
+        {
+            var button = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = MakeIcon(icon), ToolTip = tip };
+            button.Click += (_, _) =>
+            {
+                _tool = tool;
+                ShowDrawState();
+            };
+            _toolButtons[tool] = button;
+            tools.Children.Add(button);
+        }
+        var colour = new Button { Style = (Style)Application.Current.FindResource("IconButton"), Content = _swatch, ToolTip = "Colour (click for the next one)" };
+        colour.Click += (_, _) =>
+        {
+            _colour = (_colour + 1) % DrawingOverlay.Colours.Length;
+            ShowDrawState();
+        };
+        tools.Children.Add(colour);
+        _keep = new CheckBox
+        {
+            Content = new TextBlock { Text = "Keep", Foreground = Brushes.White, FontSize = 12 },
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 6, 0),
+            ToolTip = "Keep drawings on screen until cleared, instead of fading after a few seconds",
+            Cursor = Cursors.Hand,
+        };
+        _keep.Click += (_, _) => ShowDrawState();
+        tools.Children.Add(_keep);
+        var clear = new Button { Style = (Style)Application.Current.FindResource("GhostButton"), Content = "Clear", FontSize = 12, Padding = new Thickness(8, 3, 8, 3), ToolTip = "Remove all drawings" };
+        clear.Click += (_, _) => _overlay?.Clear();
+        tools.Children.Add(clear);
+        return tools;
+    }
+
+    /// <summary>Drawing on or off: the overlay takes the mouse, or lets it through to the apps below.</summary>
+    public void SetDrawing(bool on)
+    {
+        _drawingOn = on;
+        if (on && _overlay is null)
+        {
+            _overlay = new DrawingOverlay(_area);
+            _overlay.StopRequested += () => SetDrawing(false);
+            _overlay.Show();
+        }
+        if (_overlay is not null)
+            _overlay.Drawing = on;
+        ShowDrawState();
+        // Keep this toolbar above the drawing sheet, so it can still be used when it sits inside the area.
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    public bool IsDrawing => _drawingOn;
+
+    void ShowDrawState()
+    {
+        var sky = (Brush)Application.Current.FindResource("SkyBrush");
+        _draw.Background = _drawingOn ? new SolidColorBrush(Color.FromArgb(0x40, 0x38, 0xBD, 0xF8)) : Brushes.Transparent;
+        _draw.ToolTip = _drawingOn ? "Stop drawing (or right-click the screen)" : "Draw on the screen";
+        _drawTools.Visibility = _drawingOn ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (tool, button) in _toolButtons)
+        {
+            button.Background = tool == _tool ? new SolidColorBrush(Color.FromArgb(0x40, 0x38, 0xBD, 0xF8)) : Brushes.Transparent;
+            if (button.Content is Path icon)
+                icon.Stroke = tool == _tool ? sky : Brushes.White;
+        }
+        _swatch.Fill = new SolidColorBrush(DrawingOverlay.Colours[_colour]);
+        if (_overlay is not null)
+        {
+            _overlay.Tool = _tool;
+            _overlay.Colour = DrawingOverlay.Colours[_colour];
+            _overlay.Keep = _keep?.IsChecked == true;
+        }
     }
 
     public event Action? StopRequested;
@@ -123,6 +231,7 @@ public sealed class RecordingHud : Window
         if (StopPressed)
             return false;
         _pause.IsEnabled = true;
+        _draw.IsEnabled = true;
         _dot.BeginAnimation(OpacityProperty, Blink);
         Elapsed = TimeSpan.Zero;
         return true;
@@ -147,6 +256,10 @@ public sealed class RecordingHud : Window
     public void ShowSaving()
     {
         _pause.IsEnabled = false;
+        _draw.IsEnabled = false;
+        SetDrawing(false);
+        _overlay?.Close();
+        _overlay = null;
         _dot.BeginAnimation(OpacityProperty, null);
         _time.Text = "Saving…";
     }

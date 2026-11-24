@@ -23,10 +23,13 @@ public sealed class AudioMixer : IDisposable
 
     /// <param name="problems">Why a requested source couldn't be opened, for telling the user.</param>
     /// <param name="microphoneId">The microphone to use; null (or one that's been unplugged) for the Windows default.</param>
-    public AudioMixer(bool microphone, bool systemSound, List<string> problems, string? microphoneId = null)
+    /// <param name="reduceNoise">Takes steady background noise out of the microphone (<see cref="NoiseReducer"/>).</param>
+    public AudioMixer(bool microphone, bool systemSound, List<string> problems, string? microphoneId = null, bool reduceNoise = false)
     {
         if (microphone)
             _microphone = TryOpen(DataFlow.Capture, Role.Communications, 0, "microphone", problems, microphoneId);
+        if (_microphone is not null && reduceNoise)
+            _microphone.Cleaner = new NoiseReducer(Channels);
         if (systemSound)
             _systemSound = TryOpen(DataFlow.Render, Role.Console, AUDCLNT_STREAMFLAGS_LOOPBACK, "system sound", problems);
     }
@@ -144,6 +147,9 @@ public sealed class AudioMixer : IDisposable
 
         public void Start() => Native.CoreAudio.Start(_client);
 
+        /// <summary>Cleans what this source delivers before it's mixed; null to take it as it comes.</summary>
+        public NoiseReducer? Cleaner { get; set; }
+
         public unsafe void Read()
         {
             while (true)
@@ -161,16 +167,23 @@ public sealed class AudioMixer : IDisposable
                     _starved = false;
                 }
                 if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0)
-                    for (int i = 0; i < samples; i++)
-                        _pending.Enqueue(0);
+                {
+                    if (Cleaner is not null)
+                        Cleaner.ProcessSilence(samples, _pending);
+                    else
+                        for (int i = 0; i < samples; i++)
+                            _pending.Enqueue(0);
+                }
                 else
                 {
                     short* pcm = (short*)data;
                     for (int i = 0; i < samples; i++)
-                    {
-                        _pending.Enqueue(pcm[i]);
                         _peak = Math.Max(_peak, Math.Abs((int)pcm[i]));
-                    }
+                    if (Cleaner is not null)
+                        Cleaner.Process(pcm, samples, _pending);
+                    else
+                        for (int i = 0; i < samples; i++)
+                            _pending.Enqueue(pcm[i]);
                 }
                 ReleaseBuffer(_capture, frames);
             }

@@ -40,6 +40,11 @@ public partial class VideoEditorWindow : Window
     CancellationTokenSource? _export;
     string? _exported;
 
+    ZoomRange? _selectedZoom;
+    Point? _zoomDragFrom;
+    Point _zoomDragCenter;
+    readonly Capture.Recording.ClickLog? _clicks;
+
     /// <summary>Opens the editor for <paramref name="path"/>, or brings its window forward if it's already open.</summary>
     public static void OpenFile(string path, Window? owner)
     {
@@ -73,6 +78,12 @@ public partial class VideoEditorWindow : Window
         Timeline.Edited += OnTimelineEdited;
         Timeline.SelectionChanged += Select;
         Timeline.CutSelectionChanged += _ => ShowCut();
+        Timeline.ZoomSelectionChanged += SelectZoom;
+        _clicks = Capture.Recording.CursorEffects.Load(path);
+        Timeline.Clicks = _clicks?.Clicks.Select(c => c.Time).ToList() ?? (IReadOnlyList<TimeSpan>)Array.Empty<TimeSpan>();
+        AutoZoomButton.IsEnabled = _clicks is { Clicks.Count: > 0 };
+        if (!AutoZoomButton.IsEnabled)
+            AutoZoomButton.ToolTip = "Zooms in on the clicks made while recording. This video has none noted (recorded before SnapLain 0.12, or no clicks).";
         _clock.Tick += (_, _) => OnClock();
         _saveSoon.Tick += (_, _) => SaveEdits();
         Stage.SizeChanged += (_, _) => UpdateSelectionFrame();
@@ -88,7 +99,7 @@ public partial class VideoEditorWindow : Window
 
     void Player_Opened(object sender, RoutedEventArgs e)
     {
-        _duration = Player.NaturalDuration.HasTimeSpan ? Player.NaturalDuration.TimeSpan : TimeSpan.Zero;
+        _duration = FileDuration(_path) ?? (Player.NaturalDuration.HasTimeSpan ? Player.NaturalDuration.TimeSpan : TimeSpan.Zero);
         Stage.Width = Math.Max(2, Player.NaturalVideoWidth);
         Stage.Height = Math.Max(2, Player.NaturalVideoHeight);
         LoadingText.Visibility = Visibility.Collapsed;
@@ -101,6 +112,23 @@ public partial class VideoEditorWindow : Window
             _edit.TrimStart = TimeSpan.Zero;
         Rebuild();
         SeekTo(_edit.TrimStart);
+    }
+
+    /// <summary>
+    /// The video's length as Media Foundation reads it from the file. The player's own figure can be cut to
+    /// whole seconds, which would leave the end of the recording off the timeline and out of exports.
+    /// </summary>
+    static TimeSpan? FileDuration(string path)
+    {
+        try
+        {
+            using var reader = new VideoReader(path, audio: false);
+            return reader.Duration > 0 ? TimeSpan.FromTicks(reader.Duration) : null;
+        }
+        catch (Exception ex) when (ex is COMException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     void Player_Failed(object? sender, ExceptionRoutedEventArgs e)
@@ -213,6 +241,7 @@ public partial class VideoEditorWindow : Window
         ShowTrim();
         ShowOverlays();
         UpdateHistoryButtons();
+        ShowCaptionsButton();
     }
 
     void Place(OverlayTextElement element)
@@ -235,6 +264,7 @@ public partial class VideoEditorWindow : Window
             element.IsHitTestVisible = opacity > 0;
         }
         UpdateSelectionFrame();
+        ShowZoom();
     }
 
     void UpdateSelectionFrame()
@@ -260,6 +290,16 @@ public partial class VideoEditorWindow : Window
     void Overlay_MouseDown(object sender, MouseButtonEventArgs e)
     {
         var hit = (e.OriginalSource as DependencyObject)?.FindAncestor<OverlayTextElement>();
+        if (hit is null && e.OriginalSource == ZoomFrame && _selectedZoom is not null)
+        {
+            Pause();
+            _zoomDragFrom = e.GetPosition(OverlayLayer);
+            _zoomDragCenter = new Point(_selectedZoom.CenterX, _selectedZoom.CenterY);
+            _dragMoved = false;
+            OverlayLayer.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (hit is null)
         {
             if (e.ClickCount == 2)
@@ -279,6 +319,23 @@ public partial class VideoEditorWindow : Window
 
     void Overlay_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_zoomDragFrom is Point zoomFrom && _selectedZoom is not null)
+        {
+            var moved = e.GetPosition(OverlayLayer) - zoomFrom;
+            if (!_dragMoved && moved.Length < 3)
+                return;
+            if (!_dragMoved)
+                Checkpoint($"zoom-move-{Guid.NewGuid()}");
+            _dragMoved = true;
+            // The box stays inside the picture: its centre can't go nearer an edge than half the box.
+            double halfW = Stage.Width / _selectedZoom.Scale / 2, halfH = Stage.Height / _selectedZoom.Scale / 2;
+            _selectedZoom.CenterX = Math.Clamp(_zoomDragCenter.X + moved.X, halfW, Stage.Width - halfW);
+            _selectedZoom.CenterY = Math.Clamp(_zoomDragCenter.Y + moved.Y, halfH, Stage.Height - halfH);
+            _selectedZoom.Auto = false;
+            ShowZoom();
+            ScheduleSave();
+            return;
+        }
         if (_dragFrom is not Point from || _selected is null || !_elements.TryGetValue(_selected, out var element))
             return;
         var delta = e.GetPosition(OverlayLayer) - from;
@@ -298,6 +355,7 @@ public partial class VideoEditorWindow : Window
     void Overlay_MouseUp(object sender, MouseButtonEventArgs e)
     {
         _dragFrom = null;
+        _zoomDragFrom = null;
         OverlayLayer.ReleaseMouseCapture();
     }
 
@@ -348,9 +406,14 @@ public partial class VideoEditorWindow : Window
         {
             Timeline.SelectedCut = null;
             ShowCut();
+            if (_selectedZoom is not null)
+            {
+                Timeline.SelectedZoom = null;
+                SelectZoom(null);
+            }
         }
         TextPanel.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        NoSelectionPanel.Visibility = text is null ? Visibility.Visible : Visibility.Collapsed;
+        NoSelectionPanel.Visibility = text is null && _selectedZoom is null ? Visibility.Visible : Visibility.Collapsed;
         ShowProperties();
         ShowOverlays();
     }
@@ -446,6 +509,11 @@ public partial class VideoEditorWindow : Window
 
     void DeleteSelected()
     {
+        if (_selectedZoom is not null)
+        {
+            DeleteZoom();
+            return;
+        }
         if (Timeline.SelectedCut is not null)
         {
             DeleteCut();
@@ -468,6 +536,9 @@ public partial class VideoEditorWindow : Window
     {
         ShowTrim();
         ShowProperties();
+        if (_selectedZoom is not null)
+            _selectedZoom.Auto = false;
+        ShowZoomProperties();
         ShowOverlays();
         ScheduleSave();
     }
@@ -570,6 +641,158 @@ public partial class VideoEditorWindow : Window
         OnTimelineEdited();
     }
 
+    // ---- zoom ----------------------------------------------------------------------------------------
+
+    void AddZoom_Click(object sender, RoutedEventArgs e) => AddZoom();
+
+    /// <summary>
+    /// Zooms in for a few seconds from the playhead: on the nearest click if one was made around then, else on
+    /// the middle of the picture. Selected, so its box can be dragged to the spot wanted.
+    /// </summary>
+    void AddZoom()
+    {
+        if (_duration <= TimeSpan.Zero)
+            return;
+        Pause();
+        var start = _position >= _duration - ZoomRange.MinimumLength ? _duration - TimeSpan.FromSeconds(3) : _position;
+        if (start < TimeSpan.Zero)
+            start = TimeSpan.Zero;
+        var end = start + TimeSpan.FromSeconds(3) > _duration ? _duration : start + TimeSpan.FromSeconds(3);
+        double x = Stage.Width / 2, y = Stage.Height / 2;
+        if (_clicks?.Clicks.Where(c => Math.Abs((c.Time - _position).TotalSeconds) < 2).OrderBy(c => Math.Abs((c.Time - _position).Ticks)).FirstOrDefault() is { } near)
+        {
+            x = near.X * Stage.Width / Math.Max(1, _clicks.Width);
+            y = near.Y * Stage.Height / Math.Max(1, _clicks.Height);
+        }
+        Checkpoint($"zoom-add-{Guid.NewGuid()}");
+        var zoom = new ZoomRange { Start = start, End = end, Scale = 2 };
+        double halfW = Stage.Width / zoom.Scale / 2, halfH = Stage.Height / zoom.Scale / 2;
+        zoom.CenterX = Math.Clamp(x, halfW, Stage.Width - halfW);
+        zoom.CenterY = Math.Clamp(y, halfH, Stage.Height - halfH);
+        _edit.Zooms.Add(zoom);
+        Select(null);
+        Timeline.SelectedCut = null;
+        ShowCut();
+        Timeline.SelectedZoom = zoom;
+        SelectZoom(zoom);
+        Timeline.InvalidateVisual();
+        SeekTo(start + TimeSpan.FromTicks(Math.Min(ZoomRange.EaseTime.Ticks, (end - start).Ticks / 2)));
+        ScheduleSave();
+    }
+
+    /// <summary>Replaces the zooms Auto zoom made before (zooms placed by hand stay) with one per run of clicks.</summary>
+    void AutoZoom_Click(object sender, RoutedEventArgs e)
+    {
+        if (_clicks is not { Clicks.Count: > 0 } || _duration <= TimeSpan.Zero)
+            return;
+        Pause();
+        Checkpoint($"zoom-auto-{Guid.NewGuid()}");
+        _edit.Zooms.RemoveAll(z => z.Auto);
+        var made = AutoZoom.FromClicks(_clicks, (int)Stage.Width, (int)Stage.Height, _duration);
+        // Hand-placed zooms win where they overlap.
+        made.RemoveAll(z => _edit.Zooms.Any(h => z.Start < h.End && h.Start < z.End));
+        _edit.Zooms.AddRange(made);
+        _edit.Zooms.Sort((a, b) => a.Start.CompareTo(b.Start));
+        Timeline.SelectedZoom = null;
+        SelectZoom(null);
+        Timeline.InvalidateVisual();
+        InfoText.Text = made.Count == 0 ? "No zooms added: every click is already covered by a zoom"
+            : $"Added {made.Count} zoom{(made.Count == 1 ? "" : "s")} on {_clicks.Clicks.Count} click{(_clicks.Clicks.Count == 1 ? "" : "s")}  ·  press Space to watch";
+        ScheduleSave();
+    }
+
+    void SelectZoom(ZoomRange? zoom)
+    {
+        _selectedZoom = zoom;
+        if (zoom is not null)
+        {
+            if (_selected is not null)
+            {
+                _selected = null;
+                Timeline.Selected = null;
+                TextPanel.Visibility = Visibility.Collapsed;
+            }
+            Timeline.SelectedCut = null;
+            ShowCut();
+        }
+        ZoomPanel.Visibility = zoom is null ? Visibility.Collapsed : Visibility.Visible;
+        NoSelectionPanel.Visibility = zoom is null && _selected is null ? Visibility.Visible : Visibility.Collapsed;
+        ShowZoomProperties();
+        ShowOverlays();
+    }
+
+    void ShowZoomProperties()
+    {
+        if (_selectedZoom is not ZoomRange zoom)
+            return;
+        _showing = true;
+        ZoomScaleSlider.Value = zoom.Scale;
+        ZoomScaleText.Text = $"{zoom.Scale:0.0}×";
+        ZoomTimesText.Text = $"{VideoTimeline.FormatTime(zoom.Start)} – {VideoTimeline.FormatTime(zoom.End)}  ({VideoTimeline.FormatTime(zoom.End - zoom.Start)})";
+        _showing = false;
+    }
+
+    void ZoomScale_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_showing || _selectedZoom is not ZoomRange zoom)
+            return;
+        Checkpoint($"zoom-scale-{zoom.Id}");
+        zoom.Scale = Math.Round(ZoomScaleSlider.Value, 1);
+        zoom.Auto = false;
+        // A closer zoom has a smaller box: keep it inside the picture.
+        double halfW = Stage.Width / zoom.Scale / 2, halfH = Stage.Height / zoom.Scale / 2;
+        zoom.CenterX = Math.Clamp(zoom.CenterX, halfW, Stage.Width - halfW);
+        zoom.CenterY = Math.Clamp(zoom.CenterY, halfH, Stage.Height - halfH);
+        ShowZoomProperties();
+        Timeline.InvalidateVisual();
+        ShowZoom();
+        ScheduleSave();
+    }
+
+    void DeleteZoom_Click(object sender, RoutedEventArgs e) => DeleteZoom();
+
+    void DeleteZoom()
+    {
+        if (_selectedZoom is not ZoomRange zoom)
+            return;
+        Checkpoint($"zoom-delete-{Guid.NewGuid()}");
+        _edit.Zooms.Remove(zoom);
+        Timeline.SelectedZoom = null;
+        SelectZoom(null);
+        Timeline.InvalidateVisual();
+        ScheduleSave();
+    }
+
+    /// <summary>
+    /// The picture as it will be exported: zoomed in where a zoom is. While a zoom is selected and paused, the
+    /// whole picture shows instead, with the zoom's box on it to drag.
+    /// </summary>
+    void ShowZoom()
+    {
+        bool editing = _selectedZoom is not null && !_playing;
+        var view = editing ? ZoomView.Whole : ZoomView.At(_edit.Zooms, _position, Stage.Width, Stage.Height);
+        Player.RenderTransform = view.IsWhole ? Transform.Identity
+            : new MatrixTransform(view.Scale, 0, 0, view.Scale, -view.X * view.Scale, -view.Y * view.Scale);
+
+        if (!editing || _selectedZoom is not ZoomRange zoom)
+        {
+            ZoomFrame.Visibility = ZoomShade.Visibility = Visibility.Collapsed;
+            return;
+        }
+        double w = Stage.Width / zoom.Scale, h = Stage.Height / zoom.Scale;
+        var box = new Rect(Math.Clamp(zoom.CenterX - w / 2, 0, Stage.Width - w), Math.Clamp(zoom.CenterY - h / 2, 0, Stage.Height - h), w, h);
+        double scale = OverlayLayer.TranslatePoint(new Point(100, 0), this).X - OverlayLayer.TranslatePoint(new Point(0, 0), this).X;
+        scale = scale > 0 ? scale / 100 : 1;
+        ZoomFrame.StrokeThickness = 2 / scale;
+        ZoomFrame.StrokeDashArray = new DoubleCollection { 4, 3 };
+        ZoomFrame.Width = box.Width;
+        ZoomFrame.Height = box.Height;
+        Canvas.SetLeft(ZoomFrame, box.X);
+        Canvas.SetTop(ZoomFrame, box.Y);
+        ZoomShade.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, Stage.Width, Stage.Height)), new RectangleGeometry(box));
+        ZoomFrame.Visibility = ZoomShade.Visibility = Visibility.Visible;
+    }
+
     // ---- undo and saving ------------------------------------------------------------------------------
 
     /// <summary>
@@ -603,7 +826,11 @@ public partial class VideoEditorWindow : Window
         _edit = VideoEdit.FromJson(from.Pop());
         _checkpointKey = null;
         Timeline.SelectedCut = null;
+        var zoomId = _selectedZoom?.Id;
         Rebuild();
+        var zoom = _edit.Zooms.FirstOrDefault(z => z.Id == zoomId);
+        Timeline.SelectedZoom = zoom;
+        SelectZoom(zoom);
         ScheduleSave();
     }
 
@@ -657,6 +884,7 @@ public partial class VideoEditorWindow : Window
         // Text is drawn here, on the UI thread, exactly as the preview draws it; the frames are then made on a worker.
         var texts = _edit.Texts.Where(t => !string.IsNullOrWhiteSpace(t.Text) && parts.Any(p => t.End > p.Start && t.Start < p.End))
             .Select(OverlayTextElement.Render).ToList();
+        var zooms = VideoEdit.FromJson(_edit.ToJson()).Zooms; // a copy: editing can go on while exporting
         bool gif = gifWidth is not null;
         string destination = CaptureLibrary.NewPath(DateTime.Now, gif ? "_edited.gif" : "_edited.mp4");
 
@@ -674,12 +902,13 @@ public partial class VideoEditorWindow : Window
             Directory.CreateDirectory(CaptureLibrary.Folder);
             var token = _export.Token;
             if (gifWidth is int width)
-                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token), token);
+                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token, zooms), token);
             else
-                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token), token);
+                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token, zooms), token);
             _exported = destination;
             string size = gif ? $"  ·  {new FileInfo(destination).Length / 1024.0 / 1024.0:0.0} MB" : "";
-            ShowExportBar(exporting: false, $"Saved as {Path.GetFileName(destination)}{size}  ·  {stopwatch.Elapsed.TotalSeconds:0} s");
+            string subtitles = !gif && WriteSubtitles(destination, parts) ? "  ·  subtitles saved as .srt" : "";
+            ShowExportBar(exporting: false, $"Saved as {Path.GetFileName(destination)}{size}{subtitles}  ·  {stopwatch.Elapsed.TotalSeconds:0} s");
             CaptureLibrary.NotifyChanged();
         }
         catch (OperationCanceledException)
@@ -698,7 +927,95 @@ public partial class VideoEditorWindow : Window
         }
     }
 
-    void ShowExportBar(bool exporting, string text, bool failed = false)
+    /// <param name="offerFile">False for a message that isn't about an exported file (no Play or Show in folder).</param>
+    /// <summary>Saves the captions beside an exported video, for players and sites that show subtitles.</summary>
+    bool WriteSubtitles(string video, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+    {
+        var captions = _edit.Texts.Where(t => t.Caption && !string.IsNullOrWhiteSpace(t.Text)).ToList();
+        if (captions.Count == 0)
+            return false;
+        try
+        {
+            Captioner.WriteSrt(Path.ChangeExtension(video, ".srt"), captions, parts);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // ---- captions -------------------------------------------------------------------------------------
+
+    async void Captions_Click(object sender, RoutedEventArgs e) => await MakeCaptionsAsync();
+
+    /// <summary>
+    /// Writes down what's said and puts it on the video as captions (replacing captions made before; other
+    /// text stays). Runs in the background with progress in the bar at the bottom, and can be cancelled.
+    /// </summary>
+    async Task MakeCaptionsAsync()
+    {
+        if (_export is not null || _duration <= TimeSpan.Zero)
+            return;
+        Pause();
+        _export = new CancellationTokenSource();
+        ShowExportBar(exporting: true, "Listening for speech…");
+        ExportButton.IsEnabled = GifButton.IsEnabled = CaptionsButton.IsEnabled = false;
+        var progress = new Progress<double>(p =>
+        {
+            ExportProgress.Value = p;
+            ExportText.Text = $"Writing down what's said…  {p:P0}";
+        });
+        try
+        {
+            var token = _export.Token;
+            var captions = await Task.Run(() => Captioner.Transcribe(_path, progress, token), token);
+            if (captions.Count == 0)
+            {
+                ShowExportBar(exporting: false, "No speech was understood in this video.", failed: true, offerFile: false);
+                return;
+            }
+            Checkpoint($"captions-{Guid.NewGuid()}");
+            _edit.Texts.RemoveAll(t => t.Caption);
+            double size = Math.Round(Math.Clamp(Stage.Height * 0.05, 16, 120));
+            foreach (var caption in captions)
+                _edit.Texts.Add(new TextOverlay
+                {
+                    Text = caption.Text,
+                    Start = caption.Start,
+                    End = caption.End > _duration ? _duration : caption.End,
+                    CenterX = Stage.Width / 2,
+                    CenterY = Stage.Height - size * 1.6,
+                    FontSize = size,
+                    Bold = false,
+                    Fade = false,
+                    Caption = true,
+                });
+            Select(null);
+            Rebuild();
+            ShowExportBar(exporting: false, $"Added {captions.Count} captions. Check them: click one on the video or timeline to correct it.", offerFile: false);
+            ScheduleSave();
+        }
+        catch (OperationCanceledException)
+        {
+            ExportBar.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ShowExportBar(exporting: false, $"Captions couldn't be made: {ex.Message}", failed: true, offerFile: false);
+        }
+        finally
+        {
+            _export.Dispose();
+            _export = null;
+            ExportButton.IsEnabled = GifButton.IsEnabled = CaptionsButton.IsEnabled = true;
+        }
+    }
+
+    void ShowCaptionsButton() =>
+        CaptionsButtonText.Text = _edit.Texts.Any(t => t.Caption) ? "Make captions again" : "Add captions";
+
+    void ShowExportBar(bool exporting, string text, bool failed = false, bool offerFile = true)
     {
         ExportBar.Visibility = Visibility.Visible;
         ExportText.Text = text;
@@ -706,7 +1023,7 @@ public partial class VideoEditorWindow : Window
         ExportProgress.Visibility = exporting ? Visibility.Visible : Visibility.Collapsed;
         ExportProgress.Value = 0;
         CancelExportButton.Visibility = exporting ? Visibility.Visible : Visibility.Collapsed;
-        bool done = !exporting && !failed;
+        bool done = !exporting && !failed && offerFile;
         PlayExportButton.Visibility = RevealExportButton.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
         CloseExportBarButton.Visibility = exporting ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -775,6 +1092,7 @@ public partial class VideoEditorWindow : Window
             case Key.I when modifiers == ModifierKeys.None: TrimStartHere(); break;
             case Key.O when modifiers == ModifierKeys.None: TrimEndHere(); break;
             case Key.X when modifiers == ModifierKeys.None: CutHere(); break;
+            case Key.Z when modifiers == ModifierKeys.None: AddZoom(); break;
             case Key.Home: Pause(); SeekTo(_edit.TrimStart); break;
             case Key.End: Pause(); SeekTo(TrimEnd); break;
             // A frame at a time, or a second with Shift.
@@ -784,6 +1102,8 @@ public partial class VideoEditorWindow : Window
                 Select(null);
                 Timeline.SelectedCut = null;
                 ShowCut();
+                Timeline.SelectedZoom = null;
+                SelectZoom(null);
                 break;
             default: handled = false; break;
         }
