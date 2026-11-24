@@ -144,9 +144,18 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="CameraSizeButton" Style="{StaticResource GhostButton}" Click="CameraChoice_Click" Tag="size"
-                                Padding="8,4" Margin="0,0,10,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Bubble size (also: scroll on the bubble)">
+                                Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Bubble size (also: scroll on the bubble)">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="CameraSizeText" Text="Medium"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CameraBackgroundButton" Style="{StaticResource GhostButton}" Click="CameraChoice_Click" Tag="background"
+                                Padding="8,4" Margin="0,0,10,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                ToolTip="What shows behind you: blur it or replace it (also: right-click the bubble before recording)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Background: " Foreground="{StaticResource MutedBrush}"/>
+                                <TextBlock x:Name="CameraBackgroundText" Text="No effect" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
                                 <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
                             </StackPanel>
                         </Button>

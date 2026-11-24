@@ -47,6 +47,12 @@ public sealed class AppSettings
     /// <summary>Flip the camera left to right, as in a mirror (how people expect to see themselves).</summary>
     public bool CameraMirror { get; set; } = true;
 
+    /// <summary>What shows behind you in the camera bubble: as it is, blurred, or replaced.</summary>
+    public Capture.Recording.CameraBackground CameraBackground { get; set; } = Capture.Recording.CameraBackground.None;
+
+    /// <summary>The picture behind you when <see cref="CameraBackground"/> is Picture.</summary>
+    public string? CameraBackgroundPicture { get; set; }
+
     /// <summary>Where the bubble was last left, 0–1 across the recording area (1, 1 is the bottom-right corner).</summary>
     public double CameraX { get; set; } = 1;
     public double CameraY { get; set; } = 1;

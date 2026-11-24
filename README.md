@@ -49,6 +49,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
   - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
     the area and **scroll** on it to resize; the video follows live, and SnapLain remembers the spot for next time
+  - **Background**, as in video-call apps: **Blur** or **Strong blur** what's behind you, or replace it with a built-in
+    backdrop (**Studio**, **Sunrise**, **Ocean**) or **a picture of your own**. Choose it in Settings, or
+    **right-click the bubble** during the countdown to try them live before recording starts. It runs offline on the
+    PC (Windows ML with Google's MediaPipe selfie segmentation model; see `THIRD-PARTY-NOTICES.md`)
   - The camera is drawn into the video itself (sharp at any display scaling); the bubble window is left out of the
     capture so it never appears twice
   - When the recording stops, the bubble **stays on screen** until you click its **×**, which turns the camera off
@@ -169,7 +173,7 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/SnapLain-Setup-0.10.1.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.10.1.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.10.1.exe`. It installs for the current user without an admin prompt
+Download [`installer/SnapLain-Setup-0.11.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.11.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.11.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
 shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. SnapLain needs the
 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,

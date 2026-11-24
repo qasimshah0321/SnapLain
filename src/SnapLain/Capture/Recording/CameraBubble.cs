@@ -90,7 +90,7 @@ public sealed class CameraBubble : Window
         root.Children.Add(_message);
         root.Children.Add(_close);
         Content = root;
-        ToolTip = "Your camera  ·  drag to move it in the video  ·  scroll to resize";
+        ToolTip = "Your camera  ·  drag to move it in the video  ·  scroll to resize  ·  right-click for background";
 
         SourceInitialized += (_, _) =>
         {

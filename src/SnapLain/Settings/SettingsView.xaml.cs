@@ -392,6 +392,7 @@ public partial class SettingsView : UserControl
         CameraOptions.Visibility = settings.RecordCamera ? Visibility.Visible : Visibility.Collapsed;
         CameraShapeText.Text = ShapeName(settings.CameraShape);
         CameraSizeText.Text = settings.CameraSize.ToString();
+        CameraBackgroundText.Text = BackgroundName(settings);
         if (!settings.RecordCamera)
             return;
         var cameras = Capture.Recording.Webcam.List();
@@ -438,8 +439,70 @@ public partial class SettingsView : UserControl
                 foreach (var size in Enum.GetValues<Capture.Recording.CameraSize>())
                     Add(size.ToString(), settings.CameraSize == size, () => settings.CameraSize = size);
                 break;
+            case "background":
+                foreach (var item in BackgroundMenu(Window.GetWindow(this), () =>
+                         {
+                             SaveRecordingSettings();
+                             ShowCameraChoices();
+                         }))
+                    menu.Items.Add(item);
+                break;
         }
         menu.IsOpen = true;
+    }
+
+    static string BackgroundName(AppSettings settings) =>
+        settings.CameraBackground == Capture.Recording.CameraBackground.Picture && settings.CameraBackgroundPicture is { } picture
+            ? System.IO.Path.GetFileName(picture)
+            : Capture.Recording.Backdrops.Name(settings.CameraBackground);
+
+    /// <summary>
+    /// The background choices, for this page and the camera bubble's right-click menu: picking one sets it in the
+    /// settings and then calls <paramref name="picked"/>. "Choose a picture…" asks for one first.
+    /// </summary>
+    public static IEnumerable<Control> BackgroundMenu(Window? owner, Action picked)
+    {
+        var settings = AppSettings.Current;
+        MenuItem Item(string header, Capture.Recording.CameraBackground background, string? picture = null)
+        {
+            var item = new MenuItem
+            {
+                Header = header,
+                IsChecked = settings.CameraBackground == background && (picture is null || picture == settings.CameraBackgroundPicture),
+            };
+            item.Click += (_, _) =>
+            {
+                settings.CameraBackground = background;
+                if (picture is not null)
+                    settings.CameraBackgroundPicture = picture;
+                picked();
+            };
+            return item;
+        }
+        yield return Item("No effect", Capture.Recording.CameraBackground.None);
+        yield return new Separator();
+        yield return Item("Blur", Capture.Recording.CameraBackground.Blur);
+        yield return Item("Strong blur", Capture.Recording.CameraBackground.StrongBlur);
+        yield return new Separator();
+        foreach (var backdrop in new[] { Capture.Recording.CameraBackground.Studio, Capture.Recording.CameraBackground.Sunrise, Capture.Recording.CameraBackground.Ocean })
+            yield return Item(Capture.Recording.Backdrops.Name(backdrop), backdrop);
+        if (settings.CameraBackgroundPicture is { } current && System.IO.File.Exists(current))
+            yield return Item(System.IO.Path.GetFileName(current), Capture.Recording.CameraBackground.Picture, current);
+        var choose = new MenuItem { Header = "Choose a picture…" };
+        choose.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose a background picture",
+                Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp|All files|*.*",
+            };
+            if (dialog.ShowDialog(owner) != true)
+                return;
+            settings.CameraBackground = Capture.Recording.CameraBackground.Picture;
+            settings.CameraBackgroundPicture = dialog.FileName;
+            picked();
+        };
+        yield return choose;
     }
 
     /// <summary>Opens the chosen sources just to show their levels, while this page is on screen.</summary>

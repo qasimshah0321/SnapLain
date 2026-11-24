@@ -516,9 +516,24 @@ public partial class MainWindow : Window
         _cameraBubble?.Close(); // one left open from the last recording
         var settings = AppSettings.Current;
         var webcam = new Webcam(settings.CameraId);
-        var overlay = new CameraOverlay(webcam);
-        var bubble = new CameraBubble(webcam, overlay, area, settings.CameraShape, settings.CameraSize, settings.CameraMirror,
+        // Everything after the camera (bubble and video) sees the frames with the chosen background.
+        var camera = new CameraBackgroundEffect(webcam, settings.CameraBackground, settings.CameraBackgroundPicture, settings.CameraMirror);
+        camera.ProblemFound += problem => Dispatcher.BeginInvoke(() => Notify("Camera background", problem));
+        var overlay = new CameraOverlay(camera);
+        var bubble = new CameraBubble(camera, overlay, area, settings.CameraShape, settings.CameraSize, settings.CameraMirror,
             settings.CameraX, settings.CameraY);
+        // Right-click the bubble to change the background, while the countdown runs or while recording.
+        bubble.ContextMenu = new ContextMenu();
+        bubble.ContextMenuOpening += (_, _) =>
+        {
+            bubble.ContextMenu.Items.Clear();
+            foreach (var item in SettingsView.BackgroundMenu(null, () =>
+                     {
+                         camera.SetBackground(settings.CameraBackground, settings.CameraBackgroundPicture);
+                         settings.Save();
+                     }))
+                bubble.ContextMenu.Items.Add(item);
+        };
         bubble.PlacementChanged += (x, y, size) =>
         {
             settings.CameraX = x;

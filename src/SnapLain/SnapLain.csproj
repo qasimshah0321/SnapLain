@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\snaplain.ico</ApplicationIcon>
     <RootNamespace>SnapLain</RootNamespace>
     <AssemblyName>SnapLain</AssemblyName>
-    <Version>0.10.1</Version>
+    <Version>0.11.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,6 +29,8 @@
   <ItemGroup>
     <!-- Brand assets, generated from ../../snapit.jpg by tools/BrandAssets. -->
     <Resource Include="Assets\emblem.png;Assets\mark.png;Assets\snaplain.ico" />
+    <!-- Finds the person in the camera picture for background blur/replace (see THIRD-PARTY-NOTICES.md). -->
+    <EmbeddedResource Include="Assets\Models\selfie_segmentation.onnx" LogicalName="SnapLain.selfie_segmentation.onnx" />
   </ItemGroup>
 
 </Project>
