@@ -52,7 +52,12 @@ public static class CaptureService
     /// All-in-one capture: freezes the screen, then lets the user drag a region or click a window.
     /// Returns null when cancelled.
     /// </summary>
-    public static async Task<BitmapSource?> CaptureInteractiveAsync(Window? hide, int delaySeconds = 0)
+    public static async Task<BitmapSource?> CaptureInteractiveAsync(Window? hide, int delaySeconds = 0) =>
+        (await CaptureAreaAsync(hide, delaySeconds))?.Image;
+
+    /// <summary>As <see cref="CaptureInteractiveAsync"/>, with where the picture was on the screen (physical pixels).</summary>
+    public static async Task<(BitmapSource Image, Int32Rect ScreenArea)?> CaptureAreaAsync(Window? hide, int delaySeconds = 0,
+        string? hint = null)
     {
         if (hide is not null)
             HideForCapture(hide);
@@ -67,13 +72,14 @@ public static class CaptureService
                 await SettleAsync();
             }
             var shot = ScreenCapture.CaptureVirtualScreen();
-            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows());
+            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(), hint);
             if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
                 return null;
 
             var cropped = new CroppedBitmap(shot.Image, region);
             cropped.Freeze();
-            return cropped;
+            var origin = shot.VirtualBounds;
+            return (cropped, new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height));
         }
         finally
         {

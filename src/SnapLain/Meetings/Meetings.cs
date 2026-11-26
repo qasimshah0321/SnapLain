@@ -30,12 +30,26 @@ public static class Meetings
         Mouse.OverrideCursor = Cursors.Wait;
         try
         {
-            var room = await DailyClient.CreateRoomAsync(key);
+            bool askToJoin = Settings.AppSettings.Current.MeetingsAskToJoin;
+            string? noWaitingRoom = null;
+            MeetingRoom room;
+            try
+            {
+                room = await DailyClient.CreateRoomAsync(key, askToJoin);
+            }
+            catch (MeetingException ex) when (askToJoin && ex.Refused)
+            {
+                // Some Daily plans don't include waiting rooms: start an open meeting and say so.
+                room = await DailyClient.CreateRoomAsync(key, askToJoin: false);
+                noWaitingRoom = $"People with the link will join straight away: Daily didn't accept a waiting room for this account. ({ex.Message})";
+            }
             bool copied = MainWindow.TrySetClipboardText(room.Url.ToString());
             Open(new MeetingWindow(room.Url, room, main.Notify));
-            main.Notify("Meeting started", copied
-                ? "The invite link is copied: paste it to the people you want in the meeting."
-                : "Use Copy invite link at the top of the meeting to invite people.");
+            main.Notify("Meeting started", noWaitingRoom ?? (copied
+                ? room.Access == RoomAccess.AskToJoin
+                    ? "The invite link is copied: paste it to the people you want in. They ask to join, and you let them in."
+                    : "The invite link is copied: paste it to the people you want in the meeting."
+                : "Use Invite at the top of the meeting to copy the link."));
         }
         catch (MeetingException ex)
         {

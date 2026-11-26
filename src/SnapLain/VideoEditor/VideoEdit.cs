@@ -127,10 +127,50 @@ public sealed class CutRange
     public static readonly TimeSpan MinimumLength = TimeSpan.FromMilliseconds(100);
 }
 
-/// <summary>Text shown over the video from <see cref="Start"/> until <see cref="End"/>. Sizes are video pixels.</summary>
+/// <summary>What an overlay is: text, or a shape drawn on the picture.</summary>
+public enum OverlayKind { Text, Arrow, Box, Highlight, Blur }
+
+/// <summary>
+/// Text or a shape shown over the video from <see cref="Start"/> until <see cref="End"/>. Sizes are video pixels.
+/// Text sits on the video as it's shown (it stays put while the picture zooms); shapes are drawn on the picture
+/// (<see cref="X1"/>…<see cref="Y2"/>), so they zoom with what they point at, and blur hides that part of the picture.
+/// </summary>
 public sealed class TextOverlay
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    public OverlayKind Kind { get; set; } = OverlayKind.Text;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsShape => Kind != OverlayKind.Text;
+
+    /// <summary>A shape's two points: an arrow's tail and head, or a box's opposite corners.</summary>
+    public double X1 { get; set; }
+    public double Y1 { get; set; }
+    public double X2 { get; set; }
+    public double Y2 { get; set; }
+
+    /// <summary>Line width of an arrow or a box's outline.</summary>
+    public double Thickness { get; set; } = 6;
+
+    /// <summary>The box a shape's points span (for an arrow, the line's bounds).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public System.Windows.Rect Bounds => new(new System.Windows.Point(X1, Y1), new System.Windows.Point(X2, Y2));
+
+    /// <summary>Moves a shape by the given amount, keeping it on the picture.</summary>
+    public void MoveShape(double dx, double dy) { X1 += dx; X2 += dx; Y1 += dy; Y2 += dy; }
+
+    /// <summary>A short name for the timeline and the side panel.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Name => Kind switch
+    {
+        OverlayKind.Arrow => "Arrow",
+        OverlayKind.Box => "Box",
+        OverlayKind.Highlight => "Highlight",
+        OverlayKind.Blur => "Blur",
+        _ => string.IsNullOrWhiteSpace(Text) ? "(empty)" : Text.ReplaceLineEndings(" "),
+    };
+
     public string Text { get; set; } = "";
 
     /// <summary>The centre of the text, so it stays put when the text or its size changes.</summary>
@@ -161,7 +201,7 @@ public sealed class TextOverlay
     {
         if (time < Start || time >= End)
             return 0;
-        if (!Fade)
+        if (!Fade || Kind == OverlayKind.Blur) // a half-faded blur would half show what it hides
             return 1;
         double fade = Math.Min(FadeTime.TotalSeconds, (End - Start).TotalSeconds / 2);
         double fromEdge = Math.Min((time - Start).TotalSeconds, (End - time).TotalSeconds);

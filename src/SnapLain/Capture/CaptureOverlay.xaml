@@ -15,6 +15,33 @@
                 Visibility="Collapsed" IsHitTestVisible="False">
             <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
         </Border>
+        <!-- Crosshair through the pointer, and a magnifier beside it: pixel-exact selections on any screen. -->
+        <Rectangle x:Name="CrossH" Height="1" Fill="#8CFFFFFF" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
+        <Rectangle x:Name="CrossV" Width="1" Fill="#8CFFFFFF" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
+        <Border x:Name="Loupe" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"
+                Background="#F51B1D2A" BorderBrush="#FF3A3F58" BorderThickness="1" CornerRadius="10" Padding="4"
+                TextElement.FontFamily="{StaticResource UiFont}" TextElement.FontSize="11.5" TextElement.Foreground="White">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5" Color="Black"/>
+            </Border.Effect>
+            <StackPanel>
+                <Border CornerRadius="7" ClipToBounds="True" Width="120" Height="120" Background="Black">
+                    <Grid>
+                        <Rectangle x:Name="LoupeView" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <Rectangle Width="1" Fill="#40FFFFFF" HorizontalAlignment="Center"/>
+                        <Rectangle Height="1" Fill="#40FFFFFF" VerticalAlignment="Center"/>
+                        <Rectangle Width="10" Height="10" Stroke="White" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <DockPanel Margin="3,6,3,0">
+                    <Border x:Name="LoupeSwatch" Width="12" Height="12" CornerRadius="3" BorderBrush="#99FFFFFF" BorderThickness="1"
+                            VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="LoupeColor" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                </DockPanel>
+                <TextBlock x:Name="LoupePos" Margin="3,2,3,0" Foreground="#FFB4B9D2" Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Margin="3,4,3,1" Foreground="#FF8A90AC" FontSize="10.5" Text="Arrows: 1 px · C: copy colour · M: hide"/>
+            </StackPanel>
+        </Border>
         <!--
             Recording only: confirm the area before recording starts. Sound and countdown are set in Settings.
         -->

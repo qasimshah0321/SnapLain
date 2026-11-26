@@ -180,6 +180,40 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- Shapes on the picture: pick one, then drag on the video. -->
+                    <TextBlock Text="POINT AT OR HIDE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
+                    <UniformGrid x:Name="ShapeTools" Columns="4" Margin="-3,6,-3,0">
+                        <Button Style="{StaticResource GhostButton}" Tag="Arrow" Click="ShapeTool_Click" Margin="3,0" Padding="4,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Arrow (A): drag from the tail to what it points at">
+                            <StackPanel>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource ToolArrow}" Width="16" Height="16"/>
+                                <TextBlock Text="Arrow" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Tag="Box" Click="ShapeTool_Click" Margin="3,0" Padding="4,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Box (R): drag a frame around something">
+                            <StackPanel>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource ToolRect}" Width="16" Height="16"/>
+                                <TextBlock Text="Box" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Tag="Highlight" Click="ShapeTool_Click" Margin="3,0" Padding="4,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="Highlight (H): a see-through marker over something">
+                            <StackPanel>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource ToolHighlight}" Width="16" Height="16"/>
+                                <TextBlock Text="Highlight" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Tag="Blur" Click="ShapeTool_Click" Margin="3,0" Padding="4,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                ToolTip="Blur (B): hide emails, names, passwords and keys. Stays hidden when the video zooms in.">
+                            <StackPanel>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource ToolBlur}" Width="16" Height="16"/>
+                                <TextBlock Text="Blur" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
                     <StackPanel x:Name="NoSelectionPanel" Margin="2,18,2,0">
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5" LineHeight="19"
                                    Text="Add text, then drag it on the video to place it, and drag its bar on the timeline to choose when it shows."/>
@@ -189,6 +223,8 @@
                                    Text="To take out a part in the middle, press Cut out (X), then drag the red section's ends on the timeline."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="To show something up close, press Zoom (Z), or Auto zoom to zoom in on every click made while recording."/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
+                                   Text="To point something out, pick Arrow, Box or Highlight and drag on the video. To hide something private, use Blur: it stays hidden when the video zooms in."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="Add captions writes down what's said. They go in the video, and next to it as a subtitles file (.srt) when you export."/>
                         <Border x:Name="CutPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="12,10" CornerRadius="8"
@@ -235,19 +271,21 @@
                     </StackPanel>
 
                     <StackPanel x:Name="TextPanel" Visibility="Collapsed" Margin="0,18,0,0">
-                        <TextBlock Text="TEXT" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock x:Name="KindLabel" Text="TEXT" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock x:Name="ShapeHint" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                   LineHeight="18" Visibility="Collapsed"/>
                         <TextBox x:Name="TextInput" Margin="0,6,0,0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160"
                                  VerticalScrollBarVisibility="Auto" Padding="8,6" FontSize="14" TextChanged="TextInput_Changed"/>
 
-                        <TextBlock Text="SIZE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
-                        <DockPanel Margin="0,4,0,0">
+                        <TextBlock x:Name="SizeLabel" Text="SIZE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
+                        <DockPanel x:Name="SizeRow" Margin="0,4,0,0">
                             <TextBlock x:Name="SizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"
                                        Foreground="{StaticResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
                             <Slider x:Name="SizeSlider" Minimum="12" Maximum="200" VerticalAlignment="Center" ValueChanged="Size_Changed"
                                     IsMoveToPointEnabled="True"/>
                         </DockPanel>
 
-                        <TextBlock Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
+                        <TextBlock x:Name="ColorLabel" Text="COLOUR" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
                         <WrapPanel x:Name="Swatches" Margin="0,6,0,0">
                             <Button Style="{StaticResource Swatch}" Tag="#FFFFFFFF" Background="#FFFFFFFF" Click="Color_Click" ToolTip="White"/>
                             <Button Style="{StaticResource Swatch}" Tag="#FFFDD835" Background="#FFFDD835" Click="Color_Click" ToolTip="Yellow"/>
@@ -294,9 +332,9 @@
                                 Content="Start at the playhead" ToolTip="Move the text so it appears at the playhead, keeping how long it shows"/>
 
                         <Button Style="{StaticResource GhostButton}" Click="DeleteText_Click" HorizontalAlignment="Left" Margin="-4,16,0,0" Padding="8,5"
-                                ToolTip="Delete this text (Del)">
+                                ToolTip="Delete it (Del)">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Delete text" Foreground="{StaticResource SparkBrush}"/>
+                                <TextBlock x:Name="DeleteText" Text="Delete text" Foreground="{StaticResource SparkBrush}"/>
                                 <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
                                     <TextBlock Text="Del" Foreground="{StaticResource FaintBrush}"/>
                                 </Border>
@@ -311,14 +349,23 @@
         <Grid Background="{StaticResource CanvasBrush}" ClipToBounds="True">
             <Viewbox Margin="24" Stretch="Uniform">
                 <Grid x:Name="Stage" Width="1280" Height="720" Background="Black" ClipToBounds="True">
-                    <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" Stretch="Fill"
-                                  MediaOpened="Player_Opened" MediaFailed="Player_Failed" MediaEnded="Player_Ended"/>
+                    <!-- The zoom is applied to this wrapper, not the player: the blur preview copies the player's picture,
+                         and a copy of a zoomed player would be zoomed twice. -->
+                    <Border x:Name="PlayerHost">
+                        <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" ScrubbingEnabled="True" Stretch="Fill"
+                                      MediaOpened="Player_Opened" MediaFailed="Player_Failed" MediaEnded="Player_Ended"/>
+                    </Border>
                     <Canvas x:Name="OverlayLayer" Background="Transparent" ClipToBounds="True"
                             MouseLeftButtonDown="Overlay_MouseDown" MouseMove="Overlay_MouseMove" MouseLeftButtonUp="Overlay_MouseUp">
+                        <!-- Shapes and blurs sit on the picture: this layer zooms with the player. -->
+                        <Canvas x:Name="ShapeLayer"/>
                         <!-- The part of the picture the selected zoom shows: dims the rest, dragged to move the zoom. -->
                         <Path x:Name="ZoomShade" Fill="#80000000" Visibility="Collapsed" IsHitTestVisible="False"/>
                         <Rectangle x:Name="ZoomFrame" Stroke="#FF14B8A6" Fill="Transparent" Visibility="Collapsed" Cursor="SizeAll"/>
                         <Rectangle x:Name="SelectionFrame" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/>
+                        <!-- A selected shape's two points (an arrow's ends, a box's corners), dragged to reshape it. -->
+                        <Ellipse x:Name="Handle1" Fill="White" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" Cursor="Cross"/>
+                        <Ellipse x:Name="Handle2" Fill="White" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" Cursor="Cross"/>
                     </Canvas>
                 </Grid>
             </Viewbox>

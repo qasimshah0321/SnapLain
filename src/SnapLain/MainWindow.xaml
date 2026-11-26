@@ -61,7 +61,7 @@
             </Grid.RowDefinitions>
 
             <!-- Capture modes -->
-            <UniformGrid x:Name="CaptureCards" Grid.Row="0" Columns="7" Margin="-5,0,-5,18">
+            <UniformGrid x:Name="CaptureCards" Grid.Row="0" Columns="8" Margin="-5,0,-5,18">
                 <Button x:Name="CaptureCard" Style="{StaticResource CaptureCard}" Click="Capture_Click" ToolTip="Drag a region or click a window">
                     <StackPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}">
@@ -79,6 +79,16 @@
                         </Border>
                         <TextBlock Text="Copy text" FontWeight="SemiBold" FontSize="14"/>
                         <TextBlock Text="From the screen" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="PinCard" Style="{StaticResource CaptureCard}" Click="Pin_Click"
+                        ToolTip="Capture a region and keep it on top of every window, as a reference while you work">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconPin}" Stroke="White"/>
+                        </Border>
+                        <TextBlock Text="Pin" FontWeight="SemiBold" FontSize="14"/>
+                        <TextBlock Text="Keep on top" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource CaptureCard}" Click="Scrolling_Click" ToolTip="Pick a scrollable area; SnapLain scrolls it and stitches one tall image">
@@ -197,6 +207,9 @@
                                             ToolTip="Edit video: add text, trim" Visibility="Collapsed">
                                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconEdit}" Width="16" Height="16"/>
                                     </Button>
+                                    <Button x:Name="PinButton" Style="{StaticResource IconButton}" Click="PinItem_Click" ToolTip="Pin on top of every window">
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconPin}" Width="16" Height="16"/>
+                                    </Button>
                                     <Button x:Name="CopyButton" Style="{StaticResource IconButton}" Click="CopyItem_Click" ToolTip="Copy image">
                                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconCopy}" Width="16" Height="16"/>
                                     </Button>
@@ -212,6 +225,7 @@
                                     <Setter TargetName="EditIcon" Property="Data" Value="{StaticResource IconPlay}"/>
                                     <Setter TargetName="CopyButton" Property="ToolTip" Value="Copy video file"/>
                                     <Setter TargetName="VideoEditButton" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="PinButton" Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                     <Setter TargetName="Actions" Property="Opacity" Value="1"/>

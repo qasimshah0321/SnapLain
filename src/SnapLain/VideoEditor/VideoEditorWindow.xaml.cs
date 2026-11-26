@@ -23,7 +23,14 @@ public partial class VideoEditorWindow : Window
     VideoEdit _edit;
     TimeSpan _duration, _position;
     readonly Dictionary<TextOverlay, OverlayTextElement> _elements = new();
+    readonly Dictionary<TextOverlay, BlurPreview> _blurs = new();
     TextOverlay? _selected;
+
+    // Shapes: the tool picked (drag on the video to draw), a drawing under way, or a handle being dragged (1 or 2).
+    OverlayKind? _tool;
+    bool _drawing;
+    int _handleDrag;
+    Point _shapeDragOrigin;
     bool _playing, _showing;
 
     readonly Stack<string> _undo = new(), _redo = new();
@@ -226,15 +233,13 @@ public partial class VideoEditorWindow : Window
     void Rebuild()
     {
         foreach (var element in _elements.Values)
-            OverlayLayer.Children.Remove(element);
+            RemoveElement(element);
         _elements.Clear();
+        foreach (var blur in _blurs.Values)
+            ShapeLayer.Children.Remove(blur);
+        _blurs.Clear();
         foreach (var text in _edit.Texts)
-        {
-            var element = new OverlayTextElement(text);
-            _elements[text] = element;
-            OverlayLayer.Children.Insert(OverlayLayer.Children.Count - 1, element); // below the selection frame
-            Place(element);
-        }
+            AddElement(text);
         Timeline.Edit = _edit;
         Timeline.Refresh();
         Select(_selected is null ? null : _edit.Texts.FirstOrDefault(t => t.Id == _selected.Id));
@@ -244,12 +249,51 @@ public partial class VideoEditorWindow : Window
         ShowCaptionsButton();
     }
 
+    /// <summary>
+    /// Puts an overlay's element on the video: text over everything (it stays put while the picture zooms), a shape
+    /// on the picture's layer (which zooms with it), a blur with its live preview underneath.
+    /// </summary>
+    OverlayTextElement AddElement(TextOverlay overlay)
+    {
+        var element = new OverlayTextElement(overlay) { InEditor = true };
+        _elements[overlay] = element;
+        if (overlay.IsShape)
+        {
+            if (overlay.Kind == OverlayKind.Blur)
+            {
+                var blur = new BlurPreview(overlay, Player);
+                _blurs[overlay] = blur;
+                ShapeLayer.Children.Insert(0, blur); // blurs under the arrows and boxes, as in the export
+            }
+            ShapeLayer.Children.Add(element);
+        }
+        else
+        {
+            OverlayLayer.Children.Insert(OverlayLayer.Children.IndexOf(SelectionFrame), element); // below the selection frame
+        }
+        Place(element);
+        return element;
+    }
+
+    void RemoveElement(OverlayTextElement element)
+    {
+        if (element.Overlay.IsShape)
+            ShapeLayer.Children.Remove(element);
+        else
+            OverlayLayer.Children.Remove(element);
+        if (_blurs.Remove(element.Overlay, out var blur))
+            ShapeLayer.Children.Remove(blur);
+    }
+
     void Place(OverlayTextElement element)
     {
+        element.InvalidateMeasure();
         element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var at = element.TopLeft;
         Canvas.SetLeft(element, at.X);
         Canvas.SetTop(element, at.Y);
+        if (_blurs.TryGetValue(element.Overlay, out var blur))
+            blur.Refresh();
     }
 
     /// <summary>Shows each text as it will look at the playhead. The selected one stays faintly visible while paused, to edit it.</summary>
@@ -262,16 +306,19 @@ public partial class VideoEditorWindow : Window
                 opacity = Math.Max(opacity, 0.45);
             element.Opacity = opacity;
             element.IsHitTestVisible = opacity > 0;
+            // A blur is all or nothing: shown fully whenever it's on screen (or selected), never half.
+            if (_blurs.TryGetValue(text, out var blur))
+                blur.Visibility = opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        UpdateSelectionFrame();
         ShowZoom();
+        UpdateSelectionFrame();
     }
 
     void UpdateSelectionFrame()
     {
         if (_selected is null || !_elements.TryGetValue(_selected, out var element) || _playing)
         {
-            SelectionFrame.Visibility = Visibility.Collapsed;
+            SelectionFrame.Visibility = Handle1.Visibility = Handle2.Visibility = Visibility.Collapsed;
             return;
         }
         // Keep the frame about 1.5 screen pixels wide whatever the video's size on screen.
@@ -280,15 +327,60 @@ public partial class VideoEditorWindow : Window
         double pad = 6 / scale;
         SelectionFrame.StrokeThickness = 2 / scale;
         SelectionFrame.RadiusX = SelectionFrame.RadiusY = 4 / scale;
-        SelectionFrame.Width = element.DesiredSize.Width + pad * 2;
-        SelectionFrame.Height = element.DesiredSize.Height + pad * 2;
-        Canvas.SetLeft(SelectionFrame, Canvas.GetLeft(element) - pad);
-        Canvas.SetTop(SelectionFrame, Canvas.GetTop(element) - pad);
-        SelectionFrame.Visibility = Visibility.Visible;
+        Rect box;
+        if (_selected.IsShape)
+        {
+            // A shape is on the zoomed layer: its frame and handles go where it shows.
+            var toOverlay = ShapeLayer.RenderTransform;
+            box = toOverlay.TransformBounds(_selected.Bounds);
+            PlaceHandle(Handle1, toOverlay.Transform(new Point(_selected.X1, _selected.Y1)), scale);
+            PlaceHandle(Handle2, toOverlay.Transform(new Point(_selected.X2, _selected.Y2)), scale);
+            if (_selected.Kind == OverlayKind.Arrow)
+                box = Rect.Inflate(box, 4 / scale, 4 / scale);
+        }
+        else
+        {
+            box = new Rect(Canvas.GetLeft(element), Canvas.GetTop(element), element.DesiredSize.Width, element.DesiredSize.Height);
+            Handle1.Visibility = Handle2.Visibility = Visibility.Collapsed;
+        }
+        SelectionFrame.Width = box.Width + pad * 2;
+        SelectionFrame.Height = box.Height + pad * 2;
+        Canvas.SetLeft(SelectionFrame, box.X - pad);
+        Canvas.SetTop(SelectionFrame, box.Y - pad);
+        // An arrow is easier to see without a box round it: its two handles show it's selected.
+        SelectionFrame.Visibility = _selected.Kind == OverlayKind.Arrow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    static void PlaceHandle(System.Windows.Shapes.Ellipse handle, Point at, double scale)
+    {
+        double size = 12 / scale;
+        handle.Width = handle.Height = size;
+        handle.StrokeThickness = 2 / scale;
+        Canvas.SetLeft(handle, at.X - size / 2);
+        Canvas.SetTop(handle, at.Y - size / 2);
+        handle.Visibility = Visibility.Visible;
     }
 
     void Overlay_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        // A selected shape's handle: reshape it.
+        if ((e.OriginalSource == Handle1 || e.OriginalSource == Handle2) && _selected is { IsShape: true })
+        {
+            Pause();
+            Checkpoint($"shape-point-{Guid.NewGuid()}");
+            _handleDrag = e.OriginalSource == Handle1 ? 1 : 2;
+            OverlayLayer.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+        // A shape tool is picked: drag out a new shape from here.
+        if (_tool is OverlayKind kind)
+        {
+            StartShape(kind, ClampToPicture(e.GetPosition(ShapeLayer)));
+            OverlayLayer.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         var hit = (e.OriginalSource as DependencyObject)?.FindAncestor<OverlayTextElement>();
         if (hit is null && e.OriginalSource == ZoomFrame && _selectedZoom is not null)
         {
@@ -310,15 +402,54 @@ public partial class VideoEditorWindow : Window
         }
         Pause();
         Select(hit.Overlay);
-        _dragFrom = e.GetPosition(OverlayLayer);
+        // Shapes move on the picture's layer, so a drag under a zoom moves them the right amount.
+        _dragFrom = e.GetPosition(hit.Overlay.IsShape ? ShapeLayer : OverlayLayer);
         _dragCenter = new Point(hit.Overlay.CenterX, hit.Overlay.CenterY);
+        _shapeDragOrigin = new Point(hit.Overlay.X1, hit.Overlay.Y1);
         _dragMoved = false;
         OverlayLayer.CaptureMouse();
         e.Handled = true;
     }
 
+    Point ClampToPicture(Point p) => new(Math.Clamp(p.X, 0, Stage.Width), Math.Clamp(p.Y, 0, Stage.Height));
+
     void Overlay_MouseMove(object sender, MouseEventArgs e)
     {
+        if ((_drawing || _handleDrag != 0) && _selected is { IsShape: true } shape && _elements.TryGetValue(shape, out var shaped))
+        {
+            var p = ClampToPicture(e.GetPosition(ShapeLayer));
+            // Shift keeps an arrow straight across, up, or at 45°, and a box square.
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                p = Constrain(shape, _handleDrag == 1 ? new Point(shape.X2, shape.Y2) : new Point(shape.X1, shape.Y1), p);
+            if (_handleDrag == 1)
+                (shape.X1, shape.Y1) = (p.X, p.Y);
+            else
+                (shape.X2, shape.Y2) = (p.X, p.Y);
+            Place(shaped);
+            shaped.InvalidateVisual();
+            UpdateSelectionFrame();
+            ScheduleSave();
+            return;
+        }
+        if (_dragFrom is Point shapeFrom && _selected is { IsShape: true } moving && _elements.TryGetValue(moving, out var movingElement))
+        {
+            var shift = e.GetPosition(ShapeLayer) - shapeFrom;
+            if (!_dragMoved && shift.Length < 3)
+                return;
+            if (!_dragMoved)
+                Checkpoint($"move-{Guid.NewGuid()}");
+            _dragMoved = true;
+            // The whole shape stays on the picture.
+            var bounds = moving.Bounds;
+            double offsetX = Math.Min(moving.X1, moving.X2) - moving.X1, offsetY = Math.Min(moving.Y1, moving.Y2) - moving.Y1;
+            double left = Math.Clamp(_shapeDragOrigin.X + offsetX + shift.X, 0, Math.Max(0, Stage.Width - bounds.Width));
+            double top = Math.Clamp(_shapeDragOrigin.Y + offsetY + shift.Y, 0, Math.Max(0, Stage.Height - bounds.Height));
+            moving.MoveShape(left - offsetX - moving.X1, top - offsetY - moving.Y1);
+            Place(movingElement);
+            UpdateSelectionFrame();
+            ScheduleSave();
+            return;
+        }
         if (_zoomDragFrom is Point zoomFrom && _selectedZoom is not null)
         {
             var moved = e.GetPosition(OverlayLayer) - zoomFrom;
@@ -354,9 +485,127 @@ public partial class VideoEditorWindow : Window
 
     void Overlay_MouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_drawing)
+            FinishShape();
+        _handleDrag = 0;
         _dragFrom = null;
         _zoomDragFrom = null;
         OverlayLayer.ReleaseMouseCapture();
+    }
+
+    /// <summary>The point moved to keep a line at a multiple of 45° from <paramref name="anchor"/>, or a box square.</summary>
+    static Point Constrain(TextOverlay shape, Point anchor, Point p)
+    {
+        var d = p - anchor;
+        if (shape.Kind == OverlayKind.Arrow)
+        {
+            double angle = Math.Round(Math.Atan2(d.Y, d.X) / (Math.PI / 4)) * (Math.PI / 4);
+            return anchor + new Vector(Math.Cos(angle), Math.Sin(angle)) * d.Length;
+        }
+        double side = Math.Max(Math.Abs(d.X), Math.Abs(d.Y));
+        return anchor + new Vector(Math.Sign(d.X) * side, Math.Sign(d.Y) * side);
+    }
+
+    // ---- shapes: arrows, boxes, highlights and blurs --------------------------------------------------
+
+    void ShapeTool_Click(object sender, RoutedEventArgs e) =>
+        PickTool(Enum.Parse<OverlayKind>((string)((FrameworkElement)sender).Tag));
+
+    /// <summary>Picks a shape tool (picking it again puts it down): the next drag on the video draws one.</summary>
+    void PickTool(OverlayKind? kind)
+    {
+        if (_duration <= TimeSpan.Zero)
+            return;
+        _tool = _tool == kind ? null : kind;
+        foreach (var button in ShapeTools.Children.OfType<Button>())
+        {
+            bool on = _tool is OverlayKind k && (string)button.Tag == k.ToString();
+            button.BorderBrush = (Brush)FindResource(on ? "AccentBrush" : "BorderBrush");
+            button.Background = on ? (Brush)FindResource("AccentSoftBrush") : Brushes.Transparent;
+        }
+        OverlayLayer.Cursor = _tool is null ? null : Cursors.Cross;
+        if (_tool is OverlayKind picked)
+        {
+            Pause();
+            InfoText.Text = picked switch
+            {
+                OverlayKind.Arrow => "Drag on the video from the tail to what the arrow points at  ·  Esc to cancel",
+                OverlayKind.Blur => "Drag over what to hide: emails, names, keys  ·  Esc to cancel",
+                _ => $"Drag on the video to draw the {picked.ToString().ToLowerInvariant()}  ·  Esc to cancel",
+            };
+        }
+        else
+        {
+            InfoText.Text = $"{Player.NaturalVideoWidth} × {Player.NaturalVideoHeight}  ·  {VideoTimeline.FormatTime(_duration)}";
+        }
+    }
+
+    /// <summary>Starts a new shape at <paramref name="at"/> (on the picture), shown from the playhead; the drag sets its other end.</summary>
+    void StartShape(OverlayKind kind, Point at)
+    {
+        Pause();
+        Checkpoint($"add-{Guid.NewGuid()}");
+        // A blur usually has to hide something for the rest of the video; the others point something out for a moment.
+        var start = _position < _edit.TrimStart || _position >= TrimEnd ? _edit.TrimStart : _position;
+        var end = kind == OverlayKind.Blur ? TrimEnd : start + TimeSpan.FromSeconds(4) > TrimEnd ? TrimEnd : start + TimeSpan.FromSeconds(4);
+        if (end - start < TextOverlay.MinimumLength)
+            start = end - TimeSpan.FromSeconds(4) < _edit.TrimStart ? _edit.TrimStart : end - TimeSpan.FromSeconds(4);
+        var shape = new TextOverlay
+        {
+            Kind = kind,
+            X1 = at.X, Y1 = at.Y, X2 = at.X, Y2 = at.Y,
+            Thickness = Math.Round(Math.Clamp(Stage.Height / 150, 3, 16)),
+            Color = kind == OverlayKind.Highlight ? "#FFFDD835" : "#FFE53935",
+            Fade = kind != OverlayKind.Blur,
+            Start = start,
+            End = end,
+        };
+        _edit.Texts.Add(shape);
+        AddElement(shape);
+        _drawing = true;
+        _handleDrag = 2;
+        Timeline.Refresh();
+        Select(shape);
+    }
+
+    /// <summary>Ends drawing: a click without a drag gets a shape of a useful size there; the tool is put down.</summary>
+    void FinishShape()
+    {
+        _drawing = false;
+        if (_selected is { IsShape: true } shape && _elements.TryGetValue(shape, out var element))
+        {
+            if (Math.Abs(shape.X2 - shape.X1) < 8 && Math.Abs(shape.Y2 - shape.Y1) < 8)
+            {
+                double w = Stage.Width, h = Stage.Height;
+                if (shape.Kind == OverlayKind.Arrow)
+                {
+                    // Pointing at the click, from below left.
+                    (shape.X2, shape.Y2) = (shape.X1, shape.Y1);
+                    shape.X1 = Math.Clamp(shape.X2 - w * 0.1, 0, w);
+                    shape.Y1 = Math.Clamp(shape.Y2 + h * 0.12, 0, h);
+                }
+                else
+                {
+                    double bw = w * 0.18, bh = h * 0.1;
+                    shape.X1 = Math.Clamp(shape.X1 - bw / 2, 0, w - bw);
+                    shape.Y1 = Math.Clamp(shape.Y1 - bh / 2, 0, h - bh);
+                    (shape.X2, shape.Y2) = (shape.X1 + bw, shape.Y1 + bh);
+                }
+            }
+            if (shape.Kind != OverlayKind.Arrow)
+            {
+                // Corners in order, so the handles are top left and bottom right.
+                var box = shape.Bounds;
+                (shape.X1, shape.Y1, shape.X2, shape.Y2) = (box.Left, box.Top, box.Right, box.Bottom);
+            }
+            Place(element);
+            element.InvalidateVisual();
+            ShowProperties();
+            ShowOverlays();
+            Timeline.InvalidateVisual();
+        }
+        PickTool(null);
+        ScheduleSave();
     }
 
     // ---- adding, selecting and changing text --------------------------------------------------------
@@ -385,10 +634,7 @@ public partial class VideoEditorWindow : Window
             End = end,
         };
         _edit.Texts.Add(text);
-        var element = new OverlayTextElement(text);
-        _elements[text] = element;
-        OverlayLayer.Children.Insert(OverlayLayer.Children.Count - 1, element);
-        Place(element);
+        AddElement(text);
         Timeline.Refresh();
         Select(text);
         if (_position < start || _position >= end)
@@ -423,10 +669,29 @@ public partial class VideoEditorWindow : Window
         if (_selected is not TextOverlay text)
             return;
         _showing = true;
+        // Text has its words and style; a shape its line width and colour; a blur only when it shows.
+        bool shape = text.IsShape, blur = text.Kind == OverlayKind.Blur, lined = text.Kind is OverlayKind.Arrow or OverlayKind.Box;
+        var textOnly = shape ? Visibility.Collapsed : Visibility.Visible;
+        TextInput.Visibility = BoxToggle.Visibility = BoldToggle.Visibility = textOnly;
+        SizeLabel.Visibility = SizeRow.Visibility = !shape || lined ? Visibility.Visible : Visibility.Collapsed;
+        ColorLabel.Visibility = Swatches.Visibility = blur ? Visibility.Collapsed : Visibility.Visible;
+        FadeToggle.Visibility = blur ? Visibility.Collapsed : Visibility.Visible;
+        KindLabel.Text = shape ? text.Name.ToUpperInvariant() : "TEXT";
+        SizeLabel.Text = shape ? "THICKNESS" : "SIZE";
+        DeleteText.Text = shape ? $"Delete {text.Name.ToLowerInvariant()}" : "Delete text";
+        ShapeHint.Visibility = shape ? Visibility.Visible : Visibility.Collapsed;
+        ShapeHint.Text = text.Kind switch
+        {
+            OverlayKind.Arrow => "Drag the arrow to move it, or its round ends to point it elsewhere. Shift keeps it straight.",
+            OverlayKind.Blur => "Everything under the box is blurred in the exported video, also while it's zoomed in. Drag its corners to fit.",
+            _ => "Drag it to move it, or its round corners to resize it. Shift keeps it square.",
+        };
+        SizeSlider.Minimum = shape ? 2 : 12;
+        SizeSlider.Maximum = shape ? 40 : 200;
+        SizeSlider.Value = shape ? text.Thickness : text.FontSize;
+        SizeText.Text = $"{(shape ? text.Thickness : text.FontSize):0} px";
         if (TextInput.Text != text.Text)
             TextInput.Text = text.Text;
-        SizeSlider.Value = text.FontSize;
-        SizeText.Text = $"{text.FontSize:0} px";
         BoxToggle.IsChecked = text.Box;
         BoldToggle.IsChecked = text.Bold;
         FadeToggle.IsChecked = text.Fade;
@@ -457,7 +722,13 @@ public partial class VideoEditorWindow : Window
 
     void TextInput_Changed(object sender, TextChangedEventArgs e) => Change("text", t => t.Text = TextInput.Text);
 
-    void Size_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => Change("size", t => t.FontSize = Math.Round(SizeSlider.Value));
+    void Size_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => Change("size", t =>
+    {
+        if (t.IsShape)
+            t.Thickness = Math.Round(SizeSlider.Value);
+        else
+            t.FontSize = Math.Round(SizeSlider.Value);
+    });
 
     void Color_Click(object sender, RoutedEventArgs e) =>
         Change($"color-{Guid.NewGuid()}", t => t.Color = (string)((Button)sender).Tag);
@@ -524,7 +795,7 @@ public partial class VideoEditorWindow : Window
         Checkpoint($"delete-{Guid.NewGuid()}");
         _edit.Texts.Remove(text);
         if (_elements.Remove(text, out var element))
-            OverlayLayer.Children.Remove(element);
+            RemoveElement(element);
         Select(null);
         Timeline.Refresh();
         ScheduleSave();
@@ -771,8 +1042,9 @@ public partial class VideoEditorWindow : Window
     {
         bool editing = _selectedZoom is not null && !_playing;
         var view = editing ? ZoomView.Whole : ZoomView.At(_edit.Zooms, _position, Stage.Width, Stage.Height);
-        Player.RenderTransform = view.IsWhole ? Transform.Identity
+        PlayerHost.RenderTransform = view.IsWhole ? Transform.Identity
             : new MatrixTransform(view.Scale, 0, 0, view.Scale, -view.X * view.Scale, -view.Y * view.Scale);
+        ShapeLayer.RenderTransform = PlayerHost.RenderTransform; // shapes and blurs zoom with the picture
 
         if (!editing || _selectedZoom is not ZoomRange zoom)
         {
@@ -881,10 +1153,13 @@ public partial class VideoEditorWindow : Window
             ShowExportBar(exporting: false, "Everything is cut out: put a cut back or change the trim first.", failed: true);
             return;
         }
-        // Text is drawn here, on the UI thread, exactly as the preview draws it; the frames are then made on a worker.
-        var texts = _edit.Texts.Where(t => !string.IsNullOrWhiteSpace(t.Text) && parts.Any(p => t.End > p.Start && t.Start < p.End))
-            .Select(OverlayTextElement.Render).ToList();
-        var zooms = VideoEdit.FromJson(_edit.ToJson()).Zooms; // a copy: editing can go on while exporting
+        // Text and shapes are drawn here, on the UI thread, exactly as the preview draws them; the frames are then made on a worker.
+        var copy = VideoEdit.FromJson(_edit.ToJson()); // a copy: editing can go on while exporting
+        var shown = copy.Texts.Where(t => parts.Any(p => t.End > p.Start && t.Start < p.End)).ToList();
+        var texts = shown.Where(t => !t.IsShape && !string.IsNullOrWhiteSpace(t.Text)).Select(OverlayTextElement.Render).ToList();
+        var shapes = shown.Where(t => t.Kind is OverlayKind.Arrow or OverlayKind.Box or OverlayKind.Highlight).Select(OverlayTextElement.Render).ToList();
+        var blurs = shown.Where(t => t.Kind == OverlayKind.Blur && t.Bounds is { Width: >= 2, Height: >= 2 }).ToList();
+        var zooms = copy.Zooms;
         bool gif = gifWidth is not null;
         string destination = CaptureLibrary.NewPath(DateTime.Now, gif ? "_edited.gif" : "_edited.mp4");
 
@@ -902,9 +1177,9 @@ public partial class VideoEditorWindow : Window
             Directory.CreateDirectory(CaptureLibrary.Folder);
             var token = _export.Token;
             if (gifWidth is int width)
-                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token, zooms), token);
+                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token, zooms, shapes, blurs), token);
             else
-                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token, zooms), token);
+                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token, zooms, shapes, blurs), token);
             _exported = destination;
             string size = gif ? $"  ·  {new FileInfo(destination).Length / 1024.0 / 1024.0:0.0} MB" : "";
             string subtitles = !gif && WriteSubtitles(destination, parts) ? "  ·  subtitles saved as .srt" : "";
@@ -1093,11 +1368,18 @@ public partial class VideoEditorWindow : Window
             case Key.O when modifiers == ModifierKeys.None: TrimEndHere(); break;
             case Key.X when modifiers == ModifierKeys.None: CutHere(); break;
             case Key.Z when modifiers == ModifierKeys.None: AddZoom(); break;
+            case Key.A when modifiers == ModifierKeys.None: PickTool(OverlayKind.Arrow); break;
+            case Key.R when modifiers == ModifierKeys.None: PickTool(OverlayKind.Box); break;
+            case Key.H when modifiers == ModifierKeys.None: PickTool(OverlayKind.Highlight); break;
+            case Key.B when modifiers == ModifierKeys.None: PickTool(OverlayKind.Blur); break;
             case Key.Home: Pause(); SeekTo(_edit.TrimStart); break;
             case Key.End: Pause(); SeekTo(TrimEnd); break;
             // A frame at a time, or a second with Shift.
             case Key.Left: Pause(); SeekTo(_position - Step(modifiers)); break;
             case Key.Right: Pause(); SeekTo(_position + Step(modifiers)); break;
+            case Key.Escape when _tool is not null:
+                PickTool(null);
+                break;
             case Key.Escape:
                 Select(null);
                 Timeline.SelectedCut = null;

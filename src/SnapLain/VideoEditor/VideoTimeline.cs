@@ -23,6 +23,10 @@ public sealed class VideoTimeline : FrameworkElement
     static readonly Brush CutBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
     static readonly Brush TextBarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x7C, 0x5C, 0xF6)));
     static readonly Brush TextBarDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0x7C, 0x5C, 0xF6)));
+    static readonly Brush ShapeBarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE1, 0x6B, 0x2B)));
+    static readonly Brush ShapeBarDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x80, 0xE1, 0x6B, 0x2B)));
+    static readonly Brush BlurBarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)));
+    static readonly Brush BlurBarDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x90, 0x64, 0x74, 0x8B)));
     static readonly Brush CutOutBrush = Frozen(MakeHatch());
     static readonly Brush ZoomBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x14, 0xB8, 0xA6)));
     static readonly Brush ZoomDimBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x80, 0x14, 0xB8, 0xA6)));
@@ -212,17 +216,23 @@ public sealed class VideoTimeline : FrameworkElement
         // Text lanes.
         if (Edit.Texts.Count == 0)
         {
-            var hint = Label("Text you add shows here: drag it to change when it appears", 11.5, faint, dip);
+            var hint = Label("Text and shapes you add show here: drag them to change when they appear", 11.5, faint, dip);
             dc.DrawText(hint, new Point(Side + 4, LanesTop + (LaneHeight - hint.Height) / 2));
         }
         foreach (var (lane, text) in Lanes())
         {
             var bar = BarOf(lane, text);
             bool selected = text == Selected;
-            dc.DrawRoundedRectangle(selected ? TextBarBrush : TextBarDimBrush, selected ? new Pen(Brushes.White, 1.5) : null, bar, 5, 5);
+            var fill = text.Kind switch
+            {
+                OverlayKind.Text => selected ? TextBarBrush : TextBarDimBrush,
+                OverlayKind.Blur => selected ? BlurBarBrush : BlurBarDimBrush,
+                _ => selected ? ShapeBarBrush : ShapeBarDimBrush,
+            };
+            dc.DrawRoundedRectangle(fill, selected ? new Pen(Brushes.White, 1.5) : null, bar, 5, 5);
             if (bar.Width > 24)
             {
-                var name = Label(string.IsNullOrWhiteSpace(text.Text) ? "(empty)" : text.Text.ReplaceLineEndings(" "), 11.5, Brushes.White, dip);
+                var name = Label(text.Name, 11.5, Brushes.White, dip);
                 name.MaxTextWidth = bar.Width - 14;
                 name.MaxLineCount = 1;
                 name.Trimming = TextTrimming.CharacterEllipsis;

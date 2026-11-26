@@ -57,6 +57,22 @@ public sealed class MeetingWindow : Window
     readonly Popup _invitePopup;
     const double InviteWidth = 380;
 
+    // Waiting room and host controls (only in a meeting this user started, where they join as its owner).
+    RoomAccess _access;
+    readonly Button _waitingChip;
+    readonly TextBlock _waitingText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0) };
+    readonly Popup _waitingPopup;
+    readonly StackPanel _waitingList = new();
+    readonly Button? _hostButton;
+    readonly MenuItem? _askToJoinItem, _lockItem;
+    readonly CheckBox? _askToJoinSwitch;
+    readonly TextBlock _inviteNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
+    List<(string Id, string Name)> _waitingPeople = [];
+    readonly HashSet<string> _toldAbout = [];
+    bool _showingAccess;
+
+    bool IsOwner => _hosted?.OwnerToken is not null;
+
     DateTime? _joinedAt;
     bool _expiryWarned;
     ScreenRecorder? _recorder;
@@ -69,6 +85,7 @@ public sealed class MeetingWindow : Window
         _link = link;
         _hosted = hosted;
         _notify = notify;
+        _access = hosted?.Access ?? RoomAccess.Open;
         Title = hosted is null ? $"Meeting on {link.Host} — SnapLain" : "Your meeting — SnapLain";
         Width = 1240;
         Height = 800;
@@ -101,8 +118,23 @@ public sealed class MeetingWindow : Window
         _recordChip.ToolTip = "This meeting is being recorded on this PC";
         _expiryText.Foreground = Res<Brush>("FaintBrush");
         _expiryText.Margin = new Thickness(4, 0, 0, 0);
+        // "Ana is waiting": a chip that opens the list of people asking to join.
+        _waitingChip = new Button
+        {
+            Style = Res<Style>("GhostButton"), Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 0), Visibility = Visibility.Collapsed,
+            Content = Chip(Waiting, IconShape(PeopleIcon, 13, Brushes.Black), _waitingText), Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = "People asking to join: let them in or turn them away",
+        };
+        _waitingText.Foreground = Brushes.Black;
+        _waitingPopup = BuildWaitingPopup();
+        _waitingChip.Click += (_, _) =>
+        {
+            _waitingPopup.PlacementTarget = _waitingChip;
+            _waitingPopup.IsOpen = !_waitingPopup.IsOpen;
+        };
         var chips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         chips.Children.Add(status);
+        chips.Children.Add(_waitingChip);
         chips.Children.Add(_peopleChip);
         chips.Children.Add(_recordChip);
         chips.Children.Add(_expiryText);
@@ -116,6 +148,23 @@ public sealed class MeetingWindow : Window
         // ---- right: actions ----
         _invite = LabeledButton("Invite", IconShape(LinkIcon, 15, Brushes.White), "AccentButton");
         _invite.ToolTip = "Invite people: copy the link or a ready-made invitation";
+        if (IsOwner)
+        {
+            _askToJoinSwitch = new CheckBox
+            {
+                Style = Res<Style>("ToggleSwitch"), Margin = new Thickness(0, 12, 0, 0),
+                Content = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = "People ask to join", FontWeight = FontWeights.SemiBold },
+                        new TextBlock { Text = "You let each person in. Off: anyone with the link joins straight away.", FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = Res<Brush>("MutedBrush") },
+                    },
+                },
+            };
+            _askToJoinSwitch.Checked += async (_, _) => { if (!_showingAccess) await ChangeAccessAsync(RoomAccess.AskToJoin); };
+            _askToJoinSwitch.Unchecked += async (_, _) => { if (!_showingAccess) await ChangeAccessAsync(RoomAccess.Open); };
+        }
         _invitePopup = BuildInvitePopup();
         _invite.Click += (_, _) =>
         {
@@ -140,6 +189,39 @@ public sealed class MeetingWindow : Window
         _people.ToolTip = "See who's in the meeting";
         _people.Click += (_, _) => Post(new { cmd = "sidebar", view = "people" });
 
+        // Host controls: mute everyone, who can get in, lock. Removing someone is in People (their name's menu).
+        if (IsOwner)
+        {
+            _hostButton = LabeledButton("Host", IconShape(Res<Geometry>("IconSettings"), 15, null), "GhostButton");
+            _hostButton.ToolTip = "Host controls: mute everyone, choose who can join, lock the meeting";
+            var muteAll = new MenuItem { Header = "Mute everyone else", Icon = IconShape(Res<Geometry>("IconMicOff"), 16, Res<Brush>("TextBrush")),
+                ToolTip = "Turns off everyone's microphone but yours. They can turn it back on." };
+            muteAll.Click += (_, _) => Post(new { cmd = "muteAll" });
+            _askToJoinItem = new MenuItem { Header = "People ask to join", IsCheckable = true, ToolTip = "A waiting room: you let each person in" };
+            _askToJoinItem.Click += async (_, _) => await ChangeAccessAsync(_askToJoinItem.IsChecked ? RoomAccess.AskToJoin : RoomAccess.Open);
+            _lockItem = new MenuItem { Header = "Lock the meeting", IsCheckable = true, ToolTip = "No one new can join, not even by asking. The people in the meeting stay." };
+            _lockItem.Click += async (_, _) => await ChangeAccessAsync(_lockItem.IsChecked ? RoomAccess.Locked
+                : AppSettings.Current.MeetingsAskToJoin ? RoomAccess.AskToJoin : RoomAccess.Open);
+            var hostMenu = new ContextMenu
+            {
+                Placement = PlacementMode.Bottom,
+                Items =
+                {
+                    muteAll,
+                    new Separator(),
+                    _askToJoinItem,
+                    _lockItem,
+                    new Separator(),
+                    new MenuItem { Header = "To remove someone: People, then the menu by their name", IsEnabled = false },
+                },
+            };
+            _hostButton.Click += (_, _) =>
+            {
+                hostMenu.PlacementTarget = _hostButton;
+                hostMenu.IsOpen = true;
+            };
+        }
+
         var recordContent = new StackPanel { Orientation = Orientation.Horizontal };
         recordContent.Children.Add(_recordDot);
         recordContent.Children.Add(_recordLabel);
@@ -160,9 +242,12 @@ public sealed class MeetingWindow : Window
         var divider = new Border { Width = 1, Height = 24, Background = Res<Brush>("BorderBrush"), Margin = new Thickness(8, 0, 4, 0) };
         _invite.Margin = new Thickness(0, 0, 4, 0);
         _chat.Margin = _people.Margin = new Thickness(6, 0, 0, 0);
+        if (_hostButton is not null)
+            _hostButton.Margin = new Thickness(6, 0, 0, 0);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var element in new UIElement[] { _invite, _chat, _people, divider, _record, _end })
-            actions.Children.Add(element);
+        foreach (var element in new UIElement?[] { _invite, _chat, _people, _hostButton, divider, _record, _end })
+            if (element is not null)
+                actions.Children.Add(element);
 
         var header = new DockPanel { Margin = new Thickness(16, 10, 14, 10), LastChildFill = true };
         DockPanel.SetDock(actions, Dock.Right);
@@ -181,6 +266,7 @@ public sealed class MeetingWindow : Window
 
         SetStatus(Idle, "Connecting…");
         ShowRecordingState();
+        ShowAccess();
         SetCallControls(false);
         _clock.Tick += (_, _) => Tick();
         _clock.Start();
@@ -267,13 +353,12 @@ public sealed class MeetingWindow : Window
 
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = "Invite people", FontSize = 14, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock
-        {
-            Text = "Anyone with the link can join from a browser on a computer or phone. They don't need SnapLain or an account.",
-            Foreground = Res<Brush>("MutedBrush"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0),
-        });
+        _inviteNote.Foreground = Res<Brush>("MutedBrush");
+        panel.Children.Add(_inviteNote);
         panel.Children.Add(linkRow);
         panel.Children.Add(more);
+        if (_askToJoinSwitch is not null)
+            panel.Children.Add(_askToJoinSwitch);
         if (_hosted is not null)
             panel.Children.Add(new TextBlock
             {
@@ -319,9 +404,150 @@ public sealed class MeetingWindow : Window
         text.AppendLine($"Join: {_link}");
         text.AppendLine();
         text.AppendLine("Open the link in Chrome, Edge, Safari or Firefox, on a computer or phone. Nothing to install.");
+        if (_access == RoomAccess.AskToJoin)
+            text.AppendLine("You'll join as soon as the host lets you in.");
         if (_hosted is not null)
             text.AppendLine($"The link works until {_hosted.Expires.ToLocalTime():t} on {_hosted.Expires.ToLocalTime():d}.");
         return text.ToString();
+    }
+
+    // ---- waiting room and host controls ----
+
+    Popup BuildWaitingPopup()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = "Asking to join", FontSize = 14, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Only let in people you invited.", Foreground = Res<Brush>("MutedBrush"), FontSize = 12, Margin = new Thickness(0, 3, 0, 8),
+        });
+        panel.Children.Add(new ScrollViewer { Content = _waitingList, MaxHeight = 6 * 40, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var popup = new Popup
+        {
+            Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, PopupAnimation = PopupAnimation.Fade,
+            Child = new Border
+            {
+                Width = 340, Background = Res<Brush>("Surface2Brush"), BorderBrush = Res<Brush>("BorderBrush"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(12, 8, 12, 16),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45 },
+                Child = panel,
+            },
+        };
+        return popup;
+    }
+
+    /// <summary>The people asking to join, as the call reports them: the chip, the list, and a notice for each new one.</summary>
+    void ShowWaiting(List<(string Id, string Name)> people)
+    {
+        _waitingPeople = people;
+        int count = people.Count;
+        _waitingChip.Visibility = count > 0 && IsOwner ? Visibility.Visible : Visibility.Collapsed;
+        _waitingText.Text = count == 1 ? $"{Display(people[0].Name)} is waiting" : $"{count} waiting";
+        if (count == 0)
+            _waitingPopup.IsOpen = false;
+
+        _waitingList.Children.Clear();
+        foreach (var (id, name) in people)
+        {
+            var letIn = new Button { Style = Res<Style>("AccentButton"), Content = "Let in", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(6, 0, 0, 0) };
+            letIn.Click += (_, _) => Admit(id, allow: true);
+            var away = new Button
+            {
+                Style = Res<Style>("GhostButton"), Content = "Turn away", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(6, 0, 0, 0),
+                BorderThickness = new Thickness(1), BorderBrush = Res<Brush>("BorderBrush"),
+            };
+            away.Click += (_, _) => Admit(id, allow: false);
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            DockPanel.SetDock(letIn, Dock.Right);
+            DockPanel.SetDock(away, Dock.Right);
+            row.Children.Add(letIn);
+            row.Children.Add(away);
+            row.Children.Add(new TextBlock { Text = Display(name), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold });
+            _waitingList.Children.Add(row);
+        }
+        if (count > 1)
+        {
+            var all = new Button { Style = Res<Style>("AccentButton"), Content = $"Let all {count} in", Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0) };
+            all.Click += (_, _) => Admit("*", allow: true);
+            _waitingList.Children.Add(all);
+        }
+
+        // A notice for each new person, when the meeting isn't the window in front (the call shows its own otherwise).
+        foreach (var (id, name) in people)
+            if (_toldAbout.Add(id) && !IsActive)
+                _notify("Someone is asking to join", $"{Display(name)} is asking to join your meeting. Open the meeting to let them in.");
+        _toldAbout.IntersectWith(people.Select(p => p.Id));
+    }
+
+    static string Display(string name) => string.IsNullOrWhiteSpace(name) ? "A guest" : name.Trim();
+
+    void Admit(string id, bool allow)
+    {
+        Post(new { cmd = "admit", id, allow });
+        // Shown at once; the call confirms with the next list.
+        ShowWaiting(id == "*" ? [] : _waitingPeople.Where(p => p.Id != id).ToList());
+    }
+
+    /// <summary>Changes who can get in from now on, at Daily; on failure the switches go back and a notice says why.</summary>
+    async Task ChangeAccessAsync(RoomAccess access)
+    {
+        if (_hosted is null || access == _access)
+        {
+            ShowAccess();
+            return;
+        }
+        if (MeetingKey.Get() is not { } key)
+        {
+            Toast("The meeting key isn't saved on this PC any more: who can join can't be changed.", warn: true);
+            ShowAccess();
+            return;
+        }
+        var before = _access;
+        _access = access; // shown at once; put back if Daily says no
+        ShowAccess();
+        try
+        {
+            await DailyClient.SetAccessAsync(key, _hosted.Name, access);
+            int waiting = _waitingPeople.Count;
+            if (access == RoomAccess.Open && waiting > 0)
+                Admit("*", allow: true); // opening the door lets in whoever was knocking
+            Toast(access switch
+            {
+                RoomAccess.Open => waiting > 0 ? $"People with the link now join straight away. The {waiting} waiting were let in." : "People with the link now join straight away.",
+                RoomAccess.AskToJoin => "People with the link now ask to join, and you let them in.",
+                _ => "Meeting locked: no one new can join. The people here stay.",
+            });
+        }
+        catch (MeetingException ex)
+        {
+            _access = before;
+            ShowAccess();
+            Toast(ex.Message, warn: true);
+        }
+    }
+
+    /// <summary>The Invite panel's note and switch, and the Host menu's ticks, for who can get in.</summary>
+    void ShowAccess()
+    {
+        _showingAccess = true;
+        _inviteNote.Text = _access switch
+        {
+            RoomAccess.AskToJoin => "People with the link ask to join, and you let them in. They join from a browser on a computer or phone, without SnapLain or an account.",
+            RoomAccess.Locked => "The meeting is locked: no one new can join, even with the link. Unlock it from Host.",
+            _ => "Anyone with the link can join from a browser on a computer or phone. They don't need SnapLain or an account.",
+        };
+        if (_askToJoinSwitch is not null)
+        {
+            _askToJoinSwitch.IsChecked = _access == RoomAccess.AskToJoin;
+            _askToJoinSwitch.IsEnabled = _access != RoomAccess.Locked;
+        }
+        if (_askToJoinItem is not null && _lockItem is not null)
+        {
+            _askToJoinItem.IsChecked = _access == RoomAccess.AskToJoin;
+            _askToJoinItem.IsEnabled = _access != RoomAccess.Locked;
+            _lockItem.IsChecked = _access == RoomAccess.Locked;
+        }
+        _showingAccess = false;
     }
 
     void Copy(string text, string done)
@@ -354,6 +580,8 @@ public sealed class MeetingWindow : Window
     void SetCallControls(bool inCall)
     {
         _chat.IsEnabled = _people.IsEnabled = inCall;
+        if (_hostButton is not null)
+            _hostButton.IsEnabled = inCall;
         _record.IsEnabled = inCall || _recorder is not null;
         if (_recorder is null)
             _record.ToolTip = inCall
@@ -499,6 +727,18 @@ public sealed class MeetingWindow : Window
         string type = m.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "";
         switch (type)
         {
+            case "ready":
+                // The page asks how to join: the host gets their pass by message, so it never sits in an address.
+                Post(new { cmd = "join", token = _hosted?.OwnerToken });
+                break;
+            case "waiting":
+                var people = new List<(string Id, string Name)>();
+                if (m.TryGetProperty("people", out var list) && list.ValueKind == JsonValueKind.Array)
+                    foreach (var p in list.EnumerateArray())
+                        if (p.ValueKind == JsonValueKind.Object && Text(p, "id") is { Length: > 0 } id)
+                            people.Add((id, Text(p, "name") ?? ""));
+                ShowWaiting(people);
+                break;
             case "state":
                 OnCallState(Text(m, "state"), Text(m, "message"));
                 break;
@@ -533,6 +773,14 @@ public sealed class MeetingWindow : Window
             case "lobby":
                 if (_joinedAt is null)
                     SetStatus(Waiting, "Check your camera and microphone, then join");
+                break;
+            case "waiting":
+                if (_joinedAt is null)
+                    SetStatus(Waiting, "Waiting for the host to let you in");
+                break;
+            case "denied":
+                SetStatus(Problem, "The host didn't let you in");
+                SetCallControls(false);
                 break;
             case "joined":
                 _joinedAt ??= DateTime.Now;
@@ -649,10 +897,13 @@ public sealed class MeetingWindow : Window
         bool endForEveryone = false;
         if (_hosted is not null)
         {
-            var choice = EndMeetingDialog.Ask(this, recording: _recorder is not null);
+            var (choice, openDoor) = EndMeetingDialog.Ask(this, recording: _recorder is not null, waitingRoom: _access == RoomAccess.AskToJoin);
             if (choice == EndMeetingDialog.Choice.Cancel)
                 return;
             endForEveryone = choice == EndMeetingDialog.Choice.EndForEveryone;
+            // With the host gone, nobody could let people in: open the meeting if they asked.
+            if (!endForEveryone && openDoor)
+                await ChangeAccessAsync(RoomAccess.Open);
         }
         _ending = true;
         _invitePopup.IsOpen = false;
@@ -699,8 +950,9 @@ sealed class EndMeetingDialog : Window
     public enum Choice { Cancel, Leave, EndForEveryone }
 
     Choice _choice = Choice.Cancel;
+    readonly CheckBox? _openDoor;
 
-    EndMeetingDialog(Window owner, bool recording)
+    EndMeetingDialog(Window owner, bool recording, bool waitingRoom)
     {
         Title = "End meeting";
         Icon = owner.Icon;
@@ -749,14 +1001,27 @@ sealed class EndMeetingDialog : Window
                 + (recording ? "\n\nYour recording will be stopped and saved." : ""),
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
+        if (waitingRoom)
+        {
+            _openDoor = new CheckBox
+            {
+                Style = (Style)Application.Current.FindResource("ToggleSwitch"), IsChecked = true, Margin = new Thickness(0, 14, 0, 0),
+                Content = new TextBlock
+                {
+                    Text = "If I leave, let people with the link in without asking (no one else can let them in)", TextWrapping = TextWrapping.Wrap, FontSize = 12.5,
+                },
+            };
+            panel.Children.Add(_openDoor);
+        }
         panel.Children.Add(buttons);
         Content = panel;
     }
 
-    public static Choice Ask(Window owner, bool recording)
+    /// <returns>The choice, and whether to let people in without asking once the host has left.</returns>
+    public static (Choice Choice, bool OpenDoor) Ask(Window owner, bool recording, bool waitingRoom)
     {
-        var dialog = new EndMeetingDialog(owner, recording) { Owner = owner };
+        var dialog = new EndMeetingDialog(owner, recording, waitingRoom) { Owner = owner };
         dialog.ShowDialog();
-        return dialog._choice;
+        return (dialog._choice, dialog._openDoor?.IsChecked == true);
     }
 }

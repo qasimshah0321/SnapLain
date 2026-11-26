@@ -37,6 +37,18 @@ public sealed class AppSettings
     /// <summary>The microphone goes through <see cref="Capture.Recording.NoiseReducer"/>: fans, hum and hiss turned down.</summary>
     public bool ReduceNoise { get; set; } = true;
 
+    /// <summary>A magnifier and crosshair follow the pointer while choosing what to capture (M switches it).</summary>
+    public bool ShowMagnifier { get; set; } = true;
+
+    /// <summary>Frames a second in screen recordings: 30, or 60 for smooth scrolling and animation.</summary>
+    public int RecordFramesPerSecond { get; set; } = 30;
+
+    /// <summary>Detail against file size in screen recordings.</summary>
+    public Capture.Recording.VideoQuality RecordQuality { get; set; } = Capture.Recording.VideoQuality.Standard;
+
+    /// <summary>People with a meeting link ask to join, and the host lets them in (a waiting room).</summary>
+    public bool MeetingsAskToJoin { get; set; } = true;
+
     /// <summary>The Daily API key for meetings, encrypted for this Windows user (see Meetings.MeetingKey).</summary>
     public string? MeetingKeyProtected { get; set; }
 

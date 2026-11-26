@@ -47,7 +47,9 @@ Meetings are off until you paste your own Daily (daily.co) API key in Settings â
 encrypted for your Windows account and is sent only to Daily. When you start or join a meeting:
 
 - SnapLain asks Daily to make (and, when you end it, remove) a meeting room. Daily sees your API key and your IP
-  address.
+  address. For a meeting you start, it also asks Daily for a host pass (a meeting token) so you can let people in,
+  mute and remove; it's kept in memory only and never saved. Changing who can join (ask to join, lock) is sent to
+  Daily the same way.
 - The meeting runs in Daily's own call page inside SnapLain. Your camera, microphone, any screen you choose to
   share, your chat messages and the name you enter go through Daily to the other people in the meeting, under
   [Daily's Privacy Policy](https://www.daily.co/legal/privacy/). SnapLain doesn't keep any of it.

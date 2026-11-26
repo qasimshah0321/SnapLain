@@ -163,7 +163,7 @@ public partial class EditorWindow : Window
     }
 
     /// <summary>Puts a picture on the clipboard; false if another app is holding the clipboard.</summary>
-    static bool SetClipboardImage(BitmapSource image)
+    internal static bool SetClipboardImage(BitmapSource image)
     {
         // Many apps paste premultiplied alpha as black; hand them opaque pixels. PNG alongside, for exact pastes.
         var opaque = new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0);
@@ -1075,6 +1075,12 @@ public partial class EditorWindow : Window
     {
         ShareMenu.PlacementTarget = ShareButton;
         ShareMenu.IsOpen = true;
+    }
+
+    void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        Capture.PinWindow.Pin(_document.Flatten());
+        StatusText.Text = "Pinned on top. Drag it anywhere; Esc on the pin closes it.";
     }
 
     void Print_Click(object sender, RoutedEventArgs e) => Print();

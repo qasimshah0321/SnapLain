@@ -77,6 +77,9 @@
   const $ = id => document.getElementById(id);
 
   let call = null, sidebar = null, unread = 0, myName = "", toastTimer = 0, joined = false, failed = false;
+  // The host's pass (owner token) comes from the window by message, never in the page's address.
+  let token = null, started = false, wasWaiting = false;
+  const knownWaiting = new Set();
 
   // Daily's errors come as text or as objects; make them readable.
   function reason(e) {
@@ -116,11 +119,22 @@
     send({ type: "unread", count: n });
   }
 
+  // The host sees who's asking to join; the window shows them with Let in and Turn away.
+  function waiting() {
+    if (!call) return;
+    const people = Object.values(call.waitingParticipants() || {}).map(p => ({ id: p.id, name: p.name || "" }));
+    for (const p of people)
+      if (!knownWaiting.has(p.id)) { knownWaiting.add(p.id); toast(`${p.name || "Someone"} is asking to join`); }
+    for (const id of [...knownWaiting]) if (!people.some(p => p.id === id)) knownWaiting.delete(id);
+    send({ type: "waiting", people });
+  }
+
   function start() {
+    started = true;
     if (!roomUrl) { problem("No meeting link", "The meeting link is missing."); return; }
     if (typeof Daily === "undefined") { problem("Couldn't load the meeting", "Part of SnapLain is missing. Reinstall SnapLain."); return; }
     show("joining");
-    joined = false; failed = false;
+    joined = false; failed = false; wasWaiting = false;
     send({ type: "state", state: "connecting" });
     if (call) { call.destroy(); call = null; }
     call = Daily.createFrame($("call"), {
@@ -170,6 +184,23 @@
         toast(`${data.name || "Someone"}: ${data.message || ""}`);
       }
     });
+    call.on("waiting-participant-added", waiting);
+    call.on("waiting-participant-updated", waiting);
+    call.on("waiting-participant-removed", waiting);
+    // A guest in a meeting with a waiting room: waiting for the host, then let in (joined-meeting) or turned away.
+    call.on("access-state-updated", e => {
+      const awaiting = e && e.awaitingAccess;
+      const level = e && e.access && e.access.level;
+      if (awaiting) {
+        wasWaiting = true;
+        send({ type: "state", state: "waiting" });
+      } else if (wasWaiting && level !== "full") {
+        wasWaiting = false;
+        failed = true;
+        problem("The host didn't let you in", "You can ask them to send the link again, or try again.");
+        send({ type: "state", state: "denied" });
+      }
+    });
     call.on("left-meeting", () => { if (joined) send({ type: "state", state: "left" }); });
     call.on("error", e => {
       if (failed) return;
@@ -185,7 +216,7 @@
     call.on("load-attempt-failed", () =>
       problem("Couldn't open the meeting", "The meeting service couldn't be reached. Check the internet connection and try again."));
 
-    call.join({ url: roomUrl }).catch(err => {
+    call.join(token ? { url: roomUrl, token } : { url: roomUrl }).catch(err => {
       if (failed) return; // already explained by the error event
       failed = true;
       problem("Couldn't join the meeting", (reason(err) || "The meeting couldn't be joined.") + " Check the link with whoever sent it.");
@@ -196,8 +227,26 @@
 
   if (host) host.addEventListener("message", e => {
     const m = e.data || {};
+    if (m.cmd === "join") {
+      token = typeof m.token === "string" && m.token ? m.token : null;
+      if (!started) start();
+      return;
+    }
     if (!call) return;
     switch (m.cmd) {
+      case "admit":
+        // Let someone waiting in (or turn them away); "*" is everyone waiting.
+        try {
+          if (m.id === "*") call.updateWaitingParticipants({ "*": { grantRequestedAccess: !!m.allow } });
+          else call.updateWaitingParticipant(m.id, { grantRequestedAccess: !!m.allow });
+        } catch (_) { toast("Couldn't do that: only the host can let people in.", true); }
+        break;
+      case "muteAll":
+        try {
+          call.updateParticipants({ "*": { setAudio: false } });
+          toast("Everyone else is muted. They can unmute themselves.");
+        } catch (_) { toast("Couldn't mute everyone: only the host can.", true); }
+        break;
       case "sidebar":
         call.setSidebarView(sidebar === m.view ? null : m.view);
         break;
@@ -218,7 +267,13 @@
     }
   });
 
-  start();
+  // Ask the window for the host's pass, then join; opened outside SnapLain (or if it doesn't answer), join as a guest.
+  if (host) {
+    send({ type: "ready" });
+    setTimeout(() => { if (!started) start(); }, 3000);
+  } else {
+    start();
+  }
 })();
 </script>
 </body>

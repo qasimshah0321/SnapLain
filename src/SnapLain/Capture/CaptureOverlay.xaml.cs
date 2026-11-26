@@ -52,16 +52,23 @@ public partial class CaptureOverlay : Window
             var b = shot.VirtualBounds;
             SetWindowPos(new WindowInteropHelper(this).Handle, HWND_TOPMOST, b.X, b.Y, b.Width, b.Height, SWP_SHOWWINDOW);
         };
+        _loupeBrush = new ImageBrush(shot.Image) { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(_loupeBrush, BitmapScalingMode.NearestNeighbor);
+        LoupeView.Fill = _loupeBrush;
         Loaded += (_, _) =>
         {
             Activate();
             Focus();
-            UpdateHover(Mouse.GetPosition(this));
+            var at = Mouse.GetPosition(this);
+            UpdateHover(at);
+            UpdateLoupe(at);
         };
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
                 DialogResult = false;
+            else if (OnMagnifierKey(e.Key))
+                e.Handled = true;
             else if (_confirm)
                 OnRecordingKey(e.Key);
         };
@@ -118,6 +125,7 @@ public partial class CaptureOverlay : Window
     {
         ShowSelection(area);
         _pending = true;
+        UpdateLoupe(default); // hidden while the chosen area waits for Record
         HintText.Text = "Drag again to change the area  ·  Enter to record  ·  Esc to cancel";
         AreaText.Text = $"{area.Width} × {area.Height}";
         PlaceRecordBar();
@@ -148,9 +156,87 @@ public partial class CaptureOverlay : Window
         CaptureMouse();
     }
 
+    // ---- magnifier ---------------------------------------------------------------------------
+
+    const int LoupePixels = 15;      // pixels across the magnifier (odd, so one sits in the middle)
+    readonly ImageBrush _loupeBrush;
+    Color _loupeColor;
+
+    /// <summary>Arrow keys move the pointer one screen pixel (ten with Shift); C copies the colour under it; M hides the magnifier.</summary>
+    bool OnMagnifierKey(Key key)
+    {
+        int dx = key == Key.Left ? -1 : key == Key.Right ? 1 : 0, dy = key == Key.Up ? -1 : key == Key.Down ? 1 : 0;
+        if (dx != 0 || dy != 0)
+        {
+            int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+            if (GetCursorPos(out var at))
+                SetCursorPos(at.X + dx * step, at.Y + dy * step); // the move arrives as a mouse move, which updates everything
+            return true;
+        }
+        if (key == Key.M)
+        {
+            AppSettings.Current.ShowMagnifier = !AppSettings.Current.ShowMagnifier;
+            AppSettings.Current.Save();
+            UpdateLoupe(Mouse.GetPosition(this));
+            return true;
+        }
+        if (key == Key.C && Loupe.Visibility == Visibility.Visible)
+        {
+            string hex = $"#{_loupeColor.R:X2}{_loupeColor.G:X2}{_loupeColor.B:X2}";
+            try
+            {
+                Clipboard.SetText(hex);
+                HintText.Text = $"Copied {hex}  ·  Esc to cancel";
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                HintText.Text = "Couldn't copy the colour: try again";
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The crosshair through <paramref name="p"/> and the magnifier beside it, showing the pixels and colour there.</summary>
+    void UpdateLoupe(Point p)
+    {
+        bool show = AppSettings.Current.ShowMagnifier && !_pending && ActualWidth > 0;
+        var visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Loupe.Visibility = CrossH.Visibility = CrossV.Visibility = visibility;
+        if (!show)
+            return;
+
+        var image = _shot.Image;
+        int x = Math.Clamp((int)(p.X * Scale), 0, image.PixelWidth - 1), y = Math.Clamp((int)(p.Y * Scale), 0, image.PixelHeight - 1);
+        double unit = 96 / image.DpiX; // the brush's viewbox is in the image's DIPs
+        _loupeBrush.Viewbox = new Rect((x - LoupePixels / 2) * unit, (y - LoupePixels / 2) * unit, LoupePixels * unit, LoupePixels * unit);
+
+        var pixel = new byte[4];
+        image.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+        _loupeColor = Color.FromRgb(pixel[2], pixel[1], pixel[0]);
+        LoupeSwatch.Background = new SolidColorBrush(_loupeColor);
+        LoupeColor.Text = $"#{_loupeColor.R:X2}{_loupeColor.G:X2}{_loupeColor.B:X2}   {_loupeColor.R}, {_loupeColor.G}, {_loupeColor.B}";
+        var origin = _shot.VirtualBounds;
+        LoupePos.Text = _dragging ? $"{_selection.Width} × {_selection.Height} px" : $"x {x + origin.X}   y {y + origin.Y}";
+
+        // The lines sit on the pixel's centre, in this window's DIPs.
+        double cx = (x + 0.5) / Scale, cy = (y + 0.5) / Scale;
+        CrossH.Margin = new Thickness(0, cy, 0, 0);
+        CrossV.Margin = new Thickness(cx, 0, 0, 0);
+
+        // Below-right of the pointer, flipped to the other side near the screen's edges.
+        Loupe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = Loupe.DesiredSize;
+        const double gap = 22;
+        double left = p.X + gap + size.Width > ActualWidth ? p.X - gap - size.Width : p.X + gap;
+        double top = p.Y + gap + size.Height > ActualHeight ? p.Y - gap - size.Height : p.Y + gap;
+        Loupe.Margin = new Thickness(Math.Max(0, left), Math.Max(0, top), 0, 0);
+    }
+
     void OnMouseMove(object sender, MouseEventArgs e)
     {
         var p = e.GetPosition(this);
+        UpdateLoupe(p);
         if (_dragStart is Point start)
         {
             // A press is in progress: only the drag changes the selection, never the window under the pointer.

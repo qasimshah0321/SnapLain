@@ -37,6 +37,7 @@ sealed class TrayIcon : IDisposable
                 _captureItem,
                 Item("Scrolling capture", "IconScroll", main.CaptureScrolling),
                 Item("Copy text from screen", "IconOcr", main.CaptureText),
+                Item("Capture and pin on top", "IconPin", main.CapturePin),
                 Item("Fullscreen", "IconFullscreen", main.CaptureFullscreen),
                 _delayedItem,
                 _recordItem,

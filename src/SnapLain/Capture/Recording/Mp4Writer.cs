@@ -13,18 +13,21 @@ public sealed unsafe class Mp4Writer : IDisposable
     const int AacBytesPerSecond = 24000; // 192 kbit/s, the highest rate Windows' AAC encoder offers
 
     readonly int _width, _height, _audioRate, _audioChannels;
+    readonly double _quality;
     IntPtr _writer;
     uint _videoStream, _audioStream;
     bool _finished;
 
     /// <param name="width">Frame width in pixels; must be even, as is <paramref name="height"/>.</param>
     /// <param name="audioRate">Sample rate of the audio track (44100 or 48000), or 0 for none.</param>
-    public Mp4Writer(string path, int width, int height, int framesPerSecond, int audioRate = 0, int audioChannels = 2)
+    /// <param name="quality">Multiplies the bit rate (see <see cref="QualityFactor"/>); 1 is the standard rate.</param>
+    public Mp4Writer(string path, int width, int height, int framesPerSecond, int audioRate = 0, int audioChannels = 2, double quality = 1)
     {
         if (width % 2 != 0 || height % 2 != 0)
             throw new ArgumentException("H.264 frame sizes must be even.");
         _width = width;
         _height = height;
+        _quality = quality;
         _audioRate = audioRate;
         _audioChannels = audioChannels;
         Startup();
@@ -52,8 +55,22 @@ public sealed unsafe class Mp4Writer : IDisposable
     public bool HasAudio => _audioRate > 0;
 
     /// <summary>Bit rate for screen content: about 0.1 bit per pixel per frame, so 1080p at 30 fps is ~6 Mbit/s.</summary>
-    public static uint BitRate(int width, int height, int framesPerSecond) =>
-        (uint)Math.Clamp(width * (long)height * framesPerSecond / 10, 1_000_000, 40_000_000);
+    /// <remarks>Each extra frame at 60 fps differs little from the last, so 60 fps gets 1.5×, not 2×, the bits of 30.</remarks>
+    public static uint BitRate(int width, int height, int framesPerSecond, double quality = 1)
+    {
+        double perSecond = width * (double)height * Math.Min(framesPerSecond, 30) / 10;
+        if (framesPerSecond > 30)
+            perSecond *= 1 + 0.5 * (framesPerSecond - 30) / 30.0;
+        return (uint)Math.Clamp(perSecond * quality, 1_000_000, 60_000_000);
+    }
+
+    /// <summary>The bit-rate multiplier for a quality choice.</summary>
+    public static double QualityFactor(VideoQuality quality) => quality switch
+    {
+        VideoQuality.Smaller => 0.6,
+        VideoQuality.High => 2,
+        _ => 1,
+    };
 
     void Open(string path, int fps, bool hardware)
     {
@@ -72,7 +89,7 @@ public sealed unsafe class Mp4Writer : IDisposable
 
         // RGB32 without MF_MT_DEFAULT_STRIDE means bottom-up rows, the layout of a GDI DIB section.
         _videoStream = AddStream(
-            output => { SetVideoFormat(output, fps, MFVideoFormat_H264); SetUInt32(output, MF_MT_AVG_BITRATE, BitRate(_width, _height, fps)); },
+            output => { SetVideoFormat(output, fps, MFVideoFormat_H264); SetUInt32(output, MF_MT_AVG_BITRATE, BitRate(_width, _height, fps, _quality)); },
             input => SetVideoFormat(input, fps, MFVideoFormat_RGB32));
 
         if (HasAudio)

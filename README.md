@@ -40,6 +40,12 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   goes to the clipboard. Read offline by the OCR engine built into Windows, in the languages installed in Windows
 - Scrolling capture: pick the area that scrolls (or a window); SnapLain scrolls it with the mouse wheel and stitches one tall image.
   Sticky headers/footers are kept once and a moving scrollbar is trimmed. Press Esc to stop early.
+- **Magnifier while selecting**: a loupe next to the pointer shows the pixels under it, enlarged, with a crosshair,
+  the position (or the size while dragging) and the colour. Arrow keys move the pointer one pixel (Shift: ten), **C**
+  copies the colour as hex, **M** hides or shows the loupe (remembered)
+- **Pin to screen**: **Pin** (main window, tray, the editor's Share menu, or a capture's pin button) keeps a screenshot
+  floating on top of every window, at its real size, to compare or copy from. Drag to move it, scroll to zoom,
+  Ctrl+scroll to see through it, double-click to edit, Esc or middle-click to close; right-click for copy, save and more
 - Global capture shortcut, **Ctrl+Shift+X** by default, and recording shortcut, **Ctrl+Alt+R** (change them in Settings)
 
 **Screen recording**
@@ -67,7 +73,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   - When the recording stops, the bubble **stays on screen** until you click its **×**, which turns the camera off
   - If the camera is blocked (Windows Settings › Privacy & security › Camera), in use by another app or missing,
     the bubble and a notification say so and the recording carries on without it
-- SnapLain records exactly that area to an **MP4**: H.264 video at 30 fps with the mouse pointer
+- **Frame rate and quality** (Settings › Screen recording › Video): **30 fps** for most things or **60 fps** for smooth
+  scrolling, games and animation (areas above 2560 × 1440 are scaled down at 60 fps to fit the encoder), and
+  **Smaller file**, **Standard** or **High quality**
+- SnapLain records exactly that area to an **MP4**: H.264 video at 30 or 60 fps with the mouse pointer
   (Media Foundation; uses the graphics card's encoder when available) and AAC sound, both sources mixed into one track
 - The microphone needs Windows Settings › Privacy & security › Microphone › "Let desktop apps access your microphone";
   if a sound source can't be opened, recording carries on without it and a notification says why
@@ -91,6 +100,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   (1.2× to 4×), and the bar's ends on the timeline to choose when. It eases in and out smoothly. **Auto zoom** places
   a zoom on each run of clicks made while recording (shown as dots on the video track), panning straight from one
   to the next; zooms you placed yourself are kept. Text stays where you put it while the picture zooms
+- **Arrows, boxes, highlights and blur**: pick **Arrow** (A), **Box** (R), **Highlight** (H) or **Blur** (B) and drag on the
+  video. Drag a shape to move it, or its round handles to reshape it (Shift keeps arrows straight and boxes square);
+  thickness and colour in the side panel. Shapes show for 4 seconds from the playhead, a blur until the end, each as
+  a bar on the timeline. They zoom with the picture, and a blur hides what's under it in the export, even when zoomed
 - **Captions**: **Add captions** writes down what's said, with Windows' own speech recognition (offline, nothing
   leaves the PC), as short timed captions along the bottom of the video, sharing one lane on the timeline. Click one
   to correct it like any text. Exporting also saves them beside the video as a subtitles file (`.srt`)
@@ -120,8 +133,15 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Record** saves the call to an MP4 in Recent captures: the picture, your microphone and everyone else's sound.
   Everyone in the meeting is told in the chat when recording starts and stops. Open it in the video editor to trim,
   zoom or add captions
+- **Waiting room** (on by default, Settings › Meetings › **People ask to join**): people with the link ask to join,
+  and a chip in the header (**Ana is waiting**) opens the list to **Let in** or **Turn away** each one, or let them all
+  in. A notification says when someone knocks while the meeting is in the background. Switch it during the meeting in
+  **Invite**. If your Daily plan doesn't allow it, the meeting starts open and says so
+- **Host** controls in meetings you start: **Mute everyone else**, **People ask to join**, and **Lock the meeting** (no
+  one new can join, the people in stay). Remove someone from the **People** list
 - **End** asks the host to **Leave** (the others carry on) or **End for everyone** (the link stops working); rooms
-  also end by themselves after 4 hours, with a warning 10 minutes before
+  also end by themselves after 4 hours, with a warning 10 minutes before. Leaving a meeting with a waiting room
+  offers to let people in without asking, since no one is left to let them in
 - A link that doesn't work (the meeting has ended or doesn't exist) says so in the window, with **Try again**
 - **Join with a link…** joins a meeting someone sent you, inside SnapLain (the link from the clipboard is filled in)
 - Meetings run on **Daily (daily.co)** with your own account: sign up at dashboard.daily.co (free minutes each
@@ -215,7 +235,7 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/SnapLain-Setup-0.13.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.13.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.13.0.exe`. It installs for the current user without an admin prompt
+Download [`installer/SnapLain-Setup-0.14.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.14.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.14.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
 shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. SnapLain needs the
 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,
@@ -293,8 +313,8 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 
 ## Roadmap
 
-- Video editor: arrows and shapes, blur a region, image watermark
-- More from `docs/recording-feature-gaps.md`: 60 fps, keystroke display, speed changes, silence removal
+- See `docs/feature-roadmap.md`. Next: image watermark, keystroke display, speed changes, silence removal
+- Signed installer: `installer/build.ps1` signs when a certificate is set (see the top of the script); a certificate is needed
 - Interface in other languages
 - Callouts, stamps, cut-out edges, effects (border, shadow)
 - Read-only importer for `.snag` files (see `docs/snag-format.md`)

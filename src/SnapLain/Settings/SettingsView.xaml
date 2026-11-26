@@ -71,6 +71,14 @@
                         <Run Text="  ·  the key is kept encrypted on this PC and only sent to Daily." Foreground="{StaticResource FaintBrush}"/>
                     </TextBlock>
                     <TextBlock x:Name="MeetingStatus" Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="AskToJoinToggle" Style="{StaticResource ToggleSwitch}" Margin="46,12,0,0"
+                              Checked="AskToJoin_Changed" Unchecked="AskToJoin_Changed">
+                        <StackPanel>
+                            <TextBlock Text="People ask to join" FontWeight="SemiBold"/>
+                            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
+                                       Text="A waiting room for meetings you start: you let each person in, so a link that's passed on can't bring in strangers. You can change it during the meeting under Invite."/>
+                        </StackPanel>
+                    </CheckBox>
                 </StackPanel>
             </Border>
 
@@ -220,6 +228,33 @@
                             <TextBlock Text="A soft yellow circle behind it, so it's easy to follow" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                         </StackPanel>
                     </CheckBox>
+                    <!-- Video: smoothness and quality, each a menu of choices. -->
+                    <DockPanel Margin="0,14,0,0">
+                        <StackPanel DockPanel.Dock="Left" Width="200" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Video" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="VideoDetail" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
+                                       Text="Smoothness and file size"/>
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                            <Button x:Name="FrameRateButton" Style="{StaticResource GhostButton}" Click="VideoChoice_Click" Tag="fps"
+                                    Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    ToolTip="Frames a second: 60 makes scrolling and animation smoother">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="FrameRateText" Text="30 fps"/>
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="QualityButton" Style="{StaticResource GhostButton}" Click="VideoChoice_Click" Tag="quality"
+                                    Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    ToolTip="Higher quality keeps small text sharp; smaller files are quicker to send">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Quality: " Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock x:Name="QualityText" Text="Standard"/>
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </DockPanel>
                     <TextBlock x:Name="RecordingStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>

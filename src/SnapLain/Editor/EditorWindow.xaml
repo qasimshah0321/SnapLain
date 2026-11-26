@@ -259,6 +259,11 @@
                         </StackPanel>
                         <Button.ContextMenu>
                             <ContextMenu x:Name="ShareMenu" Placement="Bottom">
+                                <MenuItem Header="Pin on top of every window" Click="Pin_Click"
+                                          ToolTip="Keep the picture, with its markup, in view while you work in another app">
+                                    <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconPin}" Width="16" Height="16"/></MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
                                 <MenuItem Header="Print…" InputGestureText="Ctrl+P" Click="Print_Click">
                                     <MenuItem.Icon><Path Style="{StaticResource Icon}" Data="{StaticResource IconPrint}" Width="16" Height="16"/></MenuItem.Icon>
                                 </MenuItem>

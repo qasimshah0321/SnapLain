@@ -9,10 +9,31 @@ using System.Text.Json.Serialization;
 
 namespace SnapLain.Meetings;
 
-/// <summary>A meeting room: its name and the link people open to join.</summary>
-public sealed record MeetingRoom(string Name, Uri Url, DateTimeOffset Expires);
+/// <summary>Who gets into a meeting with the link.</summary>
+public enum RoomAccess
+{
+    /// <summary>Anyone with the link joins straight away.</summary>
+    Open,
+    /// <summary>People with the link ask to join, and the host lets them in (a waiting room).</summary>
+    AskToJoin,
+    /// <summary>Nobody new gets in, not even by asking; the people in the meeting stay.</summary>
+    Locked,
+}
 
-public sealed class MeetingException(string message, Exception? inner = null) : Exception(message, inner);
+/// <summary>
+/// A meeting room: its name, the link people open to join, and how people get in. <see cref="OwnerToken"/> lets the
+/// host in as the meeting's owner (to let people in, mute, remove); it's kept in memory only, never saved or logged.
+/// </summary>
+public sealed record MeetingRoom(string Name, Uri Url, DateTimeOffset Expires, RoomAccess Access = RoomAccess.Open, string? OwnerToken = null)
+{
+    public override string ToString() => $"MeetingRoom {{ Name = {Name}, Url = {Url}, Expires = {Expires}, Access = {Access} }}";
+}
+
+/// <param name="refused">Daily answered and turned the request down (not a key, network or server problem).</param>
+public sealed class MeetingException(string message, Exception? inner = null, bool refused = false) : Exception(message, inner)
+{
+    public bool Refused { get; } = refused;
+}
 
 /// <summary>
 /// Talks to Daily (daily.co), the video service meetings run on, with the user's own API key: makes a room for
@@ -26,7 +47,8 @@ public static class DailyClient
     /// <summary>How long a room lasts at most; everyone is asked to leave when it runs out.</summary>
     public static readonly TimeSpan RoomLife = TimeSpan.FromHours(4);
 
-    static readonly HttpClient Http = new() { BaseAddress = Api, Timeout = TimeSpan.FromSeconds(20) };
+    /// <summary>Replaceable so tests can check the requests without the network.</summary>
+    internal static HttpClient Http { get; set; } = new() { BaseAddress = Api, Timeout = TimeSpan.FromSeconds(20) };
 
     static HttpRequestMessage Request(HttpMethod method, string path, string apiKey, object? body = null)
     {
@@ -37,15 +59,19 @@ public static class DailyClient
         return request;
     }
 
-    /// <summary>Makes a room that anyone with the link can join, with screen sharing and chat.</summary>
-    public static async Task<MeetingRoom> CreateRoomAsync(string apiKey, CancellationToken cancel = default)
+    /// <summary>
+    /// Makes a room with screen sharing and chat, and a token that lets the host in as its owner. With
+    /// <paramref name="askToJoin"/>, the room is private: people with the link ask to join and the host lets them in.
+    /// </summary>
+    public static async Task<MeetingRoom> CreateRoomAsync(string apiKey, bool askToJoin = false, CancellationToken cancel = default)
     {
         var expires = DateTimeOffset.UtcNow + RoomLife;
+        var access = askToJoin ? RoomAccess.AskToJoin : RoomAccess.Open;
         var body = new
         {
             // A random name: the link is the only way in, so it shouldn't be guessable.
             name = "snaplain-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(),
-            privacy = "public",
+            privacy = Privacy(access),
             properties = new
             {
                 exp = expires.ToUnixTimeSeconds(),
@@ -54,13 +80,42 @@ public static class DailyClient
                 enable_screenshare = true,
                 enable_prejoin_ui = true,
                 enable_people_ui = true,
+                enable_knocking = access == RoomAccess.AskToJoin,
             },
         };
         var room = await SendAsync<RoomReply>(Request(HttpMethod.Post, "rooms", apiKey, body), cancel);
         if (room?.Url is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var link) || !IsDailyLink(link))
             throw new MeetingException("Daily didn't return a meeting link.");
-        return new MeetingRoom(room.Name ?? "", link, expires);
+        string name = room.Name ?? "";
+        string token;
+        try
+        {
+            token = await CreateOwnerTokenAsync(apiKey, name, expires, cancel);
+        }
+        catch
+        {
+            await DeleteRoomAsync(apiKey, name); // never leave a meeting behind that its host can't run
+            throw;
+        }
+        return new MeetingRoom(name, link, expires, access, token);
     }
+
+    /// <summary>A meeting token for the host: joins as the room's owner, valid until the room ends.</summary>
+    static async Task<string> CreateOwnerTokenAsync(string apiKey, string room, DateTimeOffset expires, CancellationToken cancel)
+    {
+        var body = new { properties = new { room_name = room, is_owner = true, exp = expires.ToUnixTimeSeconds() } };
+        var reply = await SendAsync<TokenReply>(Request(HttpMethod.Post, "meeting-tokens", apiKey, body), cancel);
+        return reply?.Token is { Length: > 0 } token ? token : throw new MeetingException("Daily didn't return a host pass for the meeting.");
+    }
+
+    /// <summary>Changes who can get in from now on; the people already in the meeting stay.</summary>
+    public static Task SetAccessAsync(string apiKey, string room, RoomAccess access, CancellationToken cancel = default)
+    {
+        var body = new { privacy = Privacy(access), properties = new { enable_knocking = access == RoomAccess.AskToJoin } };
+        return SendAsync<JsonElement>(Request(HttpMethod.Post, "rooms/" + Uri.EscapeDataString(room), apiKey, body), cancel);
+    }
+
+    static string Privacy(RoomAccess access) => access == RoomAccess.Open ? "public" : "private";
 
     /// <summary>Removes the room, so the link stops working. Quietly does nothing if it's already gone.</summary>
     public static async Task DeleteRoomAsync(string apiKey, string name, CancellationToken cancel = default)
@@ -104,7 +159,8 @@ public static class DailyClient
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 throw new MeetingException("Daily didn't accept the API key. Copy it again from dashboard.daily.co › Developers.");
             if (!response.IsSuccessStatusCode)
-                throw new MeetingException($"Daily said: {ErrorText(text) ?? response.ReasonPhrase} ({(int)response.StatusCode}).");
+                throw new MeetingException($"Daily said: {ErrorText(text) ?? response.ReasonPhrase} ({(int)response.StatusCode}).",
+                    refused: (int)response.StatusCode is >= 400 and < 500);
             if (string.IsNullOrWhiteSpace(text))
                 return default;
             try
@@ -136,6 +192,11 @@ public static class DailyClient
     {
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("url")] public string? Url { get; set; }
+    }
+
+    sealed class TokenReply
+    {
+        [JsonPropertyName("token")] public string? Token { get; set; }
     }
 }
 

@@ -13,10 +13,14 @@ namespace SnapLain.Capture.Recording;
 /// </summary>
 public sealed class ScreenRecorder
 {
-    public const int FramesPerSecond = 30;
+    /// <summary>Frames a second when nothing else is chosen.</summary>
+    public const int DefaultFramesPerSecond = 30;
 
     // The largest frame Windows' own H.264 encoder takes (level 5.1); bigger areas are scaled down to fit.
     const int MaxWidth = 4096, MaxHeight = 2304;
+
+    // At 60 fps the encoder (and the screen grab) has half the time per frame, so frames are kept to about 1440p.
+    const long MaxPixelsAt60 = 2560L * 1440;
 
     readonly Int32Rect _area;
     readonly string _path;
@@ -39,8 +43,12 @@ public sealed class ScreenRecorder
         _path = path;
         _microphone = microphone;
         _systemSound = systemSound;
-        (Width, Height) = OutputSize(area.Width, area.Height);
+        FramesPerSecond = _options.FramesPerSecond == 60 ? 60 : DefaultFramesPerSecond;
+        (Width, Height) = OutputSize(area.Width, area.Height, FramesPerSecond);
     }
+
+    /// <summary>Frames a second in the video: 30, or 60 when chosen in Settings.</summary>
+    public int FramesPerSecond { get; }
 
     /// <summary>Size of the video: the area, scaled down if over the encoder's limit, rounded down to even.</summary>
     public int Width { get; }
@@ -64,9 +72,11 @@ public sealed class ScreenRecorder
         set => _paused = value;
     }
 
-    public static (int Width, int Height) OutputSize(int width, int height)
+    public static (int Width, int Height) OutputSize(int width, int height, int framesPerSecond = DefaultFramesPerSecond)
     {
         double scale = Math.Min(1, Math.Min(MaxWidth / (double)width, MaxHeight / (double)height));
+        if (framesPerSecond > DefaultFramesPerSecond)
+            scale = Math.Min(scale, Math.Sqrt(MaxPixelsAt60 / ((double)width * height)));
         return (Math.Max(2, (int)(width * scale) & ~1), Math.Max(2, (int)(height * scale) & ~1));
     }
 
@@ -92,9 +102,10 @@ public sealed class ScreenRecorder
             using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId, _options.ReduceNoise))
             using (var grabber = new FrameGrabber(_area, Width, Height))
             using (var cursor = new CursorEffects(_area, Width, Height, _options.CursorHighlight, _options.ClickRings, () => _clock.Elapsed, () => _paused))
-            using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels))
+            using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels,
+                       Mp4Writer.QualityFactor(_options.Quality)))
             {
-                const long frameTicks = TimeSpan.TicksPerSecond / FramesPerSecond;
+                long frameTicks = TimeSpan.TicksPerSecond / FramesPerSecond;
                 long written = -1;
                 audio.Start();
                 _clock.Start();
@@ -251,4 +262,10 @@ public sealed class ScreenRecorder
 /// <param name="CursorHighlight">A soft circle behind the pointer.</param>
 /// <param name="ClickRings">A ring spreads from each click.</param>
 /// <param name="ReduceNoise">The microphone goes through Windows' voice clean-up (noise and echo).</param>
-public sealed record RecordingOptions(bool CursorHighlight = false, bool ClickRings = false, bool ReduceNoise = false);
+/// <param name="FramesPerSecond">30, or 60 for smooth scrolling and animation.</param>
+/// <param name="Quality">How much detail the video keeps, against how big the file gets.</param>
+public sealed record RecordingOptions(bool CursorHighlight = false, bool ClickRings = false, bool ReduceNoise = false,
+    int FramesPerSecond = ScreenRecorder.DefaultFramesPerSecond, VideoQuality Quality = VideoQuality.Standard);
+
+/// <summary>Video quality of recordings: how many bits a second the encoder aims for.</summary>
+public enum VideoQuality { Smaller, Standard, High }

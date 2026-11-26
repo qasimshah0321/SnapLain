@@ -57,6 +57,9 @@ public partial class MainWindow : Window
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
         CaptureLibrary.Changed += () => _ = RefreshCapturesAsync();
         Activated += (_, _) => _ = RefreshCapturesAsync();
+        PinWindow.EditRequested += image => new EditorWindow(new SnapDocument(image), capturedAt: DateTime.Now).Show();
+        // Eight capture cards in one row when there's room, two rows of four in a narrow window.
+        CapturesPage.SizeChanged += (_, e) => CaptureCards.Columns = e.NewSize.Width < 760 ? 4 : 8;
         _ = CheckForUpdatesLaterAsync();
     }
 
@@ -277,6 +280,49 @@ public partial class MainWindow : Window
 
     void CopyText_Click(object sender, RoutedEventArgs e) => CaptureText();
 
+    void Pin_Click(object sender, RoutedEventArgs e) => CapturePin();
+
+    /// <summary>
+    /// Capture and pin: drag a region (or click a window) and it stays on top of every window, exactly where it was,
+    /// until closed. Nothing opens in the editor and nothing is saved, unless asked for from the pin.
+    /// </summary>
+    public async void CapturePin()
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            if (await CaptureService.CaptureAreaAsync(IsVisible ? this : null, 0,
+                    "Drag the area to pin on top, or click a window  ·  Esc to cancel") is { } shot)
+                PinWindow.Pin(shot.Image, shot.ScreenArea);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    void PinItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is not CaptureItem { IsVideo: false } item)
+            return;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(item.Path);
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            PinWindow.Pin(image);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException)
+        {
+            MessageBox.Show(this, $"Couldn't pin {item.Name}:\n{ex.Message}", "SnapLain", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     void Open_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = EditorWindow.OpenFilter };
@@ -472,7 +518,8 @@ public partial class MainWindow : Window
             CaptureLibrary.DeleteUnfinishedRecordings();
             var settings = AppSettings.Current;
             var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound, camera,
-                new RecordingOptions(settings.CursorHighlight, settings.ClickRings, settings.ReduceNoise));
+                new RecordingOptions(settings.CursorHighlight, settings.ClickRings, settings.ReduceNoise,
+                    settings.RecordFramesPerSecond, settings.RecordQuality));
             hud.StopRequested += recorder.Stop;
             hud.PauseChanged += paused => recorder.IsPaused = paused;
             _recorder = recorder;

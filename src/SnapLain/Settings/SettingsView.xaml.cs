@@ -189,9 +189,69 @@ public partial class SettingsView : UserControl
         NoiseToggle.IsChecked = AppSettings.Current.ReduceNoise;
         ClickRingsToggle.IsChecked = AppSettings.Current.ClickRings;
         CursorHighlightToggle.IsChecked = AppSettings.Current.CursorHighlight;
+        AskToJoinToggle.IsChecked = AppSettings.Current.MeetingsAskToJoin;
         _showingRecording = false;
         ShowCameraChoices();
         ShowMicChoices();
+        ShowVideoChoices();
+    }
+
+    // ---- video: frame rate and quality ----
+
+    static string FrameRateName(int fps) => fps == 60 ? "60 fps (smoother)" : "30 fps";
+
+    static string QualityName(Capture.Recording.VideoQuality quality) => quality switch
+    {
+        Capture.Recording.VideoQuality.Smaller => "Smaller files",
+        Capture.Recording.VideoQuality.High => "High",
+        _ => "Standard",
+    };
+
+    void ShowVideoChoices()
+    {
+        var settings = AppSettings.Current;
+        FrameRateText.Text = FrameRateName(settings.RecordFramesPerSecond);
+        QualityText.Text = QualityName(settings.RecordQuality);
+        VideoDetail.Text = settings.RecordFramesPerSecond == 60
+            ? "Smooth motion; large areas are recorded at up to 1440p"
+            : "Smoothness and file size";
+    }
+
+    void VideoChoice_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var settings = AppSettings.Current;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void Add(string header, string detail, bool chosen, Action choose)
+        {
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = header });
+            text.Children.Add(new TextBlock { Text = detail, FontSize = 11.5, Foreground = (Brush)FindResource("MutedBrush") });
+            var item = new MenuItem { Header = text, IsChecked = chosen };
+            item.Click += (_, _) =>
+            {
+                choose();
+                SaveRecordingSettings();
+                ShowVideoChoices();
+            };
+            menu.Items.Add(item);
+        }
+        if ((string)button.Tag == "fps")
+        {
+            Add(FrameRateName(30), "Fine for most screen recordings; smaller files", settings.RecordFramesPerSecond != 60, () => settings.RecordFramesPerSecond = 30);
+            Add(FrameRateName(60), "Smooth scrolling, animation and games; uses more of the PC", settings.RecordFramesPerSecond == 60, () => settings.RecordFramesPerSecond = 60);
+        }
+        else
+        {
+            foreach (var (quality, detail) in new[]
+            {
+                (Capture.Recording.VideoQuality.Smaller, "About half the size; fine for talking over slides"),
+                (Capture.Recording.VideoQuality.Standard, "Sharp text at a reasonable size"),
+                (Capture.Recording.VideoQuality.High, "Small text and fine detail stay crisp; about twice the size"),
+            })
+                Add(QualityName(quality), detail, settings.RecordQuality == quality, () => settings.RecordQuality = quality);
+        }
+        menu.IsOpen = true;
     }
 
     // ---- meetings ----
@@ -273,6 +333,15 @@ public partial class SettingsView : UserControl
         ShowMicChoices();
         if ((sender == MicrophoneToggle || sender == SystemSoundToggle) && IsVisible)
             StartMeters();
+    }
+
+    void AskToJoin_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showingRecording)
+            return;
+        AppSettings.Current.MeetingsAskToJoin = AskToJoinToggle.IsChecked == true;
+        if (!AppSettings.Current.Save())
+            SetStatus(MeetingStatus, "The change works now, but couldn't be saved for next time.", warning: true);
     }
 
     void SaveRecordingSettings()

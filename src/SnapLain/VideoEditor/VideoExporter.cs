@@ -13,8 +13,11 @@ namespace SnapLain.VideoEditor;
 public static unsafe class VideoExporter
 {
     /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up.</param>
+    /// <param name="shapes">Arrows, boxes and highlights, drawn on the picture before it's zoomed.</param>
+    /// <param name="blurs">Areas of the picture to blur, before it's zoomed (so the zoom can't show what's hidden).</param>
     public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
-        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null)
+        IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null,
+        IReadOnlyList<RenderedText>? shapes = null, IReadOnlyList<TextOverlay>? blurs = null)
     {
         if (parts.Count == 0)
             throw new ArgumentException("Nothing of the video is left to export.");
@@ -27,7 +30,8 @@ public static unsafe class VideoExporter
                 // H.264 needs even sizes; an odd edge row or column is dropped.
                 int width = reader.Width & ~1, height = reader.Height & ~1;
                 using var writer = new Mp4Writer(temp, width, height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
-                Copy(reader, writer, width, height, Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel);
+                var picture = new PictureEdits(shapes ?? Array.Empty<RenderedText>(), blurs ?? Array.Empty<TextOverlay>());
+                Copy(reader, writer, width, height, Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel, picture);
                 writer.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -58,7 +62,8 @@ public static unsafe class VideoExporter
     }
 
     static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, List<Part> parts,
-        IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel)
+        IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel,
+        PictureEdits picture)
     {
         uint[] scratch = Array.Empty<uint>();
         long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
@@ -87,6 +92,7 @@ public static unsafe class VideoExporter
                         if (!decoded)
                         {
                             CopyFrame(sample, reader, (uint*)frame, width, height);
+                            picture.Apply((uint*)frame, width, height, TimeSpan.FromTicks(sample.Time));
                             ZoomView.At(zooms, TimeSpan.FromTicks(sample.Time), width, height).Apply((uint*)frame, width, height, ref scratch);
                             BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
                             decoded = true;
@@ -180,6 +186,78 @@ public static unsafe class VideoExporter
     }
 
     static int Div255(int value) => (value + 128 + ((value + 128) >> 8)) >> 8;
+
+    /// <summary>
+    /// Blurs an area of the frame (top-down coordinates) so what's under it can't be read: three box-blur passes
+    /// each way, which looks like the editor's Gaussian blur. Pixels outside the area are left as they are.
+    /// </summary>
+    internal static void BlurArea(uint* frame, int width, int height, System.Windows.Rect area, ref uint[] scratch)
+    {
+        int x0 = Math.Clamp((int)Math.Floor(area.X), 0, width), x1 = Math.Clamp((int)Math.Ceiling(area.Right), 0, width);
+        int y0 = Math.Clamp((int)Math.Floor(area.Y), 0, height), y1 = Math.Clamp((int)Math.Ceiling(area.Bottom), 0, height);
+        int w = x1 - x0, h = y1 - y0;
+        if (w < 2 || h < 2)
+            return;
+        int radius = (int)Math.Round(BlurPreview.Radius(area));
+        if (scratch.Length < w * h * 2)
+            scratch = new uint[w * h * 2];
+        fixed (uint* buffer = scratch)
+        {
+            uint* a = buffer, b = buffer + w * h;
+            for (int y = 0; y < h; y++)
+                Buffer.MemoryCopy(frame + (long)(height - 1 - (y0 + y)) * width + x0, a + (long)y * w, w * 4L, w * 4L);
+            for (int pass = 0; pass < 3; pass++)
+            {
+                BoxPass(a, b, w, h, radius, horizontal: true);
+                BoxPass(b, a, w, h, radius, horizontal: false);
+            }
+            for (int y = 0; y < h; y++)
+                Buffer.MemoryCopy(a + (long)y * w, frame + (long)(height - 1 - (y0 + y)) * width + x0, w * 4L, w * 4L);
+        }
+    }
+
+    /// <summary>One box-blur pass along rows or columns, with the edge pixels repeated beyond the area.</summary>
+    static void BoxPass(uint* from, uint* to, int w, int h, int radius, bool horizontal)
+    {
+        int lines = horizontal ? h : w, length = horizontal ? w : h;
+        int step = horizontal ? 1 : w, lineStep = horizontal ? w : 1;
+        int span = radius * 2 + 1;
+        for (int line = 0; line < lines; line++)
+        {
+            uint* src = from + (long)line * lineStep, dst = to + (long)line * lineStep;
+            int r = 0, g = 0, bl = 0;
+            for (int i = -radius; i <= radius; i++)
+            {
+                uint p = src[(long)Math.Clamp(i, 0, length - 1) * step];
+                r += (int)(p >> 16 & 0xFF); g += (int)(p >> 8 & 0xFF); bl += (int)(p & 0xFF);
+            }
+            for (int i = 0; i < length; i++)
+            {
+                dst[(long)i * step] = 0xFF000000u | (uint)(r / span) << 16 | (uint)(g / span) << 8 | (uint)(bl / span);
+                uint gone = src[(long)Math.Clamp(i - radius, 0, length - 1) * step];
+                uint come = src[(long)Math.Clamp(i + radius + 1, 0, length - 1) * step];
+                r += (int)(come >> 16 & 0xFF) - (int)(gone >> 16 & 0xFF);
+                g += (int)(come >> 8 & 0xFF) - (int)(gone >> 8 & 0xFF);
+                bl += (int)(come & 0xFF) - (int)(gone & 0xFF);
+            }
+        }
+    }
+}
+
+/// <summary>What's done to the picture itself before it's zoomed: blurred areas, then arrows, boxes and highlights.</summary>
+internal sealed unsafe class PictureEdits(IReadOnlyList<RenderedText> shapes, IReadOnlyList<TextOverlay> blurs)
+{
+    uint[] _blurScratch = Array.Empty<uint>();
+
+    public static readonly PictureEdits None = new(Array.Empty<RenderedText>(), Array.Empty<TextOverlay>());
+
+    public void Apply(uint* frame, int width, int height, TimeSpan at)
+    {
+        foreach (var blur in blurs)
+            if (blur.OpacityAt(at) > 0)
+                VideoExporter.BlurArea(frame, width, height, blur.Bounds, ref _blurScratch);
+        VideoExporter.BlendTexts(frame, width, height, shapes, at);
+    }
 }
 
 /// <summary>One decoded sample; <see cref="Data"/> is valid until the next read.</summary>
