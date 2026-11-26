@@ -61,7 +61,7 @@
             </Grid.RowDefinitions>
 
             <!-- Capture modes -->
-            <UniformGrid x:Name="CaptureCards" Grid.Row="0" Columns="6" Margin="-5,0,-5,18">
+            <UniformGrid x:Name="CaptureCards" Grid.Row="0" Columns="7" Margin="-5,0,-5,18">
                 <Button x:Name="CaptureCard" Style="{StaticResource CaptureCard}" Click="Capture_Click" ToolTip="Drag a region or click a window">
                     <StackPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}">
@@ -116,6 +116,22 @@
                         <TextBlock Text="Record" FontWeight="SemiBold" FontSize="14"/>
                         <TextBlock Text="Screen video" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
+                </Button>
+                <Button x:Name="MeetingCard" Style="{StaticResource CaptureCard}" Click="Meeting_Click"
+                        ToolTip="A live meeting with a link to share: cameras, screen sharing, chat, and record it">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardIconTile}" Background="{StaticResource BrandGradient}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCamera}" Stroke="White"/>
+                        </Border>
+                        <TextBlock Text="Meeting" FontWeight="SemiBold" FontSize="14"/>
+                        <TextBlock Text="Share a link" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="MeetingMenu" Placement="Bottom">
+                            <MenuItem Header="Start a meeting" Click="StartMeeting_Click" ToolTip="Make a meeting and copy its link to send to people"/>
+                            <MenuItem Header="Join with a link…" Click="JoinMeeting_Click" ToolTip="Join a meeting someone sent you a link to"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
                 </Button>
             </UniformGrid>
 

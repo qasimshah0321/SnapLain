@@ -44,6 +44,36 @@
                 </StackPanel>
             </Border>
 
+            <!-- Meetings: the Daily API key that live meetings run on. -->
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel>
+                    <DockPanel>
+                        <Border Style="{StaticResource CardIconTile}" Background="{StaticResource BrandGradient}"
+                                Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCamera}" Stroke="White" Width="17" Height="17"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Meetings" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,12,0" TextWrapping="Wrap"
+                                       Text="Live meetings with a link to share: cameras, screen sharing and chat, and you can record them. They run on Daily (daily.co) with your own account, which has free minutes each month."/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="46,12,0,0">
+                        <Button x:Name="MeetingKeySave" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Save key"
+                                Padding="12,6" Margin="8,0,0,0" Click="MeetingKeySave_Click"/>
+                        <Button x:Name="MeetingKeyForget" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Remove"
+                                Padding="10,6" Margin="8,0,0,0" Click="MeetingKeyForget_Click" ToolTip="Forget the API key"/>
+                        <PasswordBox x:Name="MeetingKeyInput" Padding="10,7" VerticalContentAlignment="Center"
+                                     ToolTip="Your Daily API key: dashboard.daily.co › Developers › API key"/>
+                    </DockPanel>
+                    <TextBlock Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap">
+                        <Hyperlink NavigateUri="https://dashboard.daily.co/" RequestNavigate="MeetingDashboard_Navigate">Get a free Daily account and API key</Hyperlink>
+                        <Run Text="  ·  the key is kept encrypted on this PC and only sent to Daily." Foreground="{StaticResource FaintBrush}"/>
+                    </TextBlock>
+                    <TextBlock x:Name="MeetingStatus" Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
             <!-- Delayed capture: how long it waits -->
             <Border Style="{StaticResource SettingsCard}">
                 <DockPanel>

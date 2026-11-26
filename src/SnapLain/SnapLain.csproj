@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\snaplain.ico</ApplicationIcon>
     <RootNamespace>SnapLain</RootNamespace>
     <AssemblyName>SnapLain</AssemblyName>
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,6 +29,9 @@
   <ItemGroup>
     <!-- Windows' own offline speech recognition, for captions in the video editor (Microsoft, MIT licence). -->
     <PackageReference Include="System.Speech" Version="8.0.0" />
+    <!-- Meetings: Daily's call page shown in the Edge (Chromium) engine built into Windows, and the API key kept encrypted. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,4 +41,8 @@
     <EmbeddedResource Include="Assets\Models\selfie_segmentation.onnx" LogicalName="SnapLain.selfie_segmentation.onnx" />
   </ItemGroup>
 
+  <!-- The meeting call page and daily-js (BSD-2-Clause), served to the meeting window from the app folder. -->
+  <ItemGroup>
+    <Content Include="Meetings\Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

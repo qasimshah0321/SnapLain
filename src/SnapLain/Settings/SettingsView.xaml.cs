@@ -179,6 +179,7 @@ public partial class SettingsView : UserControl
 
     void ShowRecording()
     {
+        ShowMeetingKey();
         _showingRecording = true;
         MicrophoneToggle.IsChecked = AppSettings.Current.RecordMicrophone;
         SystemSoundToggle.IsChecked = AppSettings.Current.RecordSystemSound;
@@ -191,6 +192,68 @@ public partial class SettingsView : UserControl
         _showingRecording = false;
         ShowCameraChoices();
         ShowMicChoices();
+    }
+
+    // ---- meetings ----
+
+    void ShowMeetingKey()
+    {
+        bool saved = Meetings.MeetingKey.Get() is not null;
+        MeetingKeyInput.Password = "";
+        MeetingKeyForget.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
+        if (saved)
+            SetStatus(MeetingStatus, "An API key is saved: Start a meeting from the main window or the tray. Paste a new key to replace it.", warning: false);
+        else
+            SetStatus(MeetingStatus, "No API key yet: paste one to start meetings. Joining someone else's meeting works without one.", warning: false);
+    }
+
+    async void MeetingKeySave_Click(object sender, RoutedEventArgs e)
+    {
+        string key = MeetingKeyInput.Password.Trim();
+        if (key.Length == 0)
+        {
+            SetStatus(MeetingStatus, "Paste the API key first.", warning: true);
+            return;
+        }
+        MeetingKeySave.IsEnabled = false;
+        SetStatus(MeetingStatus, "Checking the key with Daily…", warning: false);
+        try
+        {
+            await Meetings.DailyClient.CheckKeyAsync(key);
+            if (!Meetings.MeetingKey.Set(key))
+            {
+                SetStatus(MeetingStatus, "The key works, but couldn't be saved.", warning: true);
+                return;
+            }
+            ShowMeetingKey();
+            SetStatus(MeetingStatus, "Key saved. Start a meeting from the main window or the tray.", warning: false);
+        }
+        catch (Meetings.MeetingException ex)
+        {
+            SetStatus(MeetingStatus, ex.Message, warning: true);
+        }
+        finally
+        {
+            MeetingKeySave.IsEnabled = true;
+        }
+    }
+
+    void MeetingKeyForget_Click(object sender, RoutedEventArgs e)
+    {
+        Meetings.MeetingKey.Set(null);
+        ShowMeetingKey();
+    }
+
+    void MeetingDashboard_Navigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.ToString()) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+        e.Handled = true;
     }
 
     void RecordOption_Changed(object sender, RoutedEventArgs e)

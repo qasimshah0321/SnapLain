@@ -37,6 +37,9 @@ public sealed class AppSettings
     /// <summary>The microphone goes through <see cref="Capture.Recording.NoiseReducer"/>: fans, hum and hiss turned down.</summary>
     public bool ReduceNoise { get; set; } = true;
 
+    /// <summary>The Daily API key for meetings, encrypted for this Windows user (see Meetings.MeetingKey).</summary>
+    public string? MeetingKeyProtected { get; set; }
+
     /// <summary>A soft yellow circle behind the pointer in recordings.</summary>
     public bool CursorHighlight { get; set; }
 

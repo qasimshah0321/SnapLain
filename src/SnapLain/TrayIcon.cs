@@ -40,6 +40,8 @@ sealed class TrayIcon : IDisposable
                 Item("Fullscreen", "IconFullscreen", main.CaptureFullscreen),
                 _delayedItem,
                 _recordItem,
+                Item("Start a meeting", "IconCamera", main.StartMeeting),
+                Item("Join a meeting…", "IconChat", main.JoinMeeting),
                 new Separator(),
                 Item("Open SnapLain", "IconImage", () => main.ShowFromTray()),
                 Item("Open screenshots folder", "IconFolder", main.OpenCaptureFolder),

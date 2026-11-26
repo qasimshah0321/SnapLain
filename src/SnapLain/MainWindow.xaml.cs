@@ -415,6 +415,20 @@ public partial class MainWindow : Window
 
     void Record_Click(object sender, RoutedEventArgs e) => RecordScreen();
 
+    // ---- meetings ------------------------------------------------------------------------------
+
+    void Meeting_Click(object sender, RoutedEventArgs e)
+    {
+        MeetingMenu.PlacementTarget = MeetingCard;
+        MeetingMenu.IsOpen = true;
+    }
+
+    void StartMeeting_Click(object sender, RoutedEventArgs e) => StartMeeting();
+    void JoinMeeting_Click(object sender, RoutedEventArgs e) => JoinMeeting();
+
+    public void StartMeeting() => _ = Meetings.Meetings.StartAsync(this);
+    public void JoinMeeting() => Meetings.Meetings.Join(this);
+
     /// <summary>
     /// Pick an area, count down, record until Stop, then save the MP4 to the screenshot folder. SnapLain's
     /// window stays out of the way meanwhile; the toolbar and outline are left out of the video.

@@ -1,6 +1,6 @@
 # SnapLain Privacy Policy
 
-_Effective date: 10 November 2026_
+_Effective date: 26 November 2026_
 
 SnapLain is a screen capture, screen recording and annotation app for Windows. This policy explains what
 information SnapLain handles, where it goes, and the choices you have. It applies to SnapLain from the Microsoft
@@ -10,7 +10,8 @@ Store and to the version installed from our website or GitHub.
 
 **SnapLain does not collect, store, sell or share any personal information.** It has no accounts, sign-in,
 analytics, telemetry, crash reporting, advertising or tracking. Everything you capture stays on your PC unless you
-choose to share it.
+choose to share it. The one exception you opt into is **Meetings**, which run on a video service, Daily, with your
+own Daily account (see *Meetings* below).
 
 ## Information SnapLain handles on your PC
 
@@ -40,6 +41,19 @@ You can withdraw camera and microphone access at any time in **Windows Settings 
 The *Copy text* feature uses the text recognition engine built into Windows. It runs offline on your PC, and the
 text it finds goes only to your clipboard.
 
+## Meetings
+
+Meetings are off until you paste your own Daily (daily.co) API key in Settings › Meetings. The key is stored
+encrypted for your Windows account and is sent only to Daily. When you start or join a meeting:
+
+- SnapLain asks Daily to make (and, when you end it, remove) a meeting room. Daily sees your API key and your IP
+  address.
+- The meeting runs in Daily's own call page inside SnapLain. Your camera, microphone, any screen you choose to
+  share, your chat messages and the name you enter go through Daily to the other people in the meeting, under
+  [Daily's Privacy Policy](https://www.daily.co/legal/privacy/). SnapLain doesn't keep any of it.
+- **Recording a meeting** happens on your PC: the video, with your microphone and the other people's sound, is saved
+  to your capture folder like any screen recording, and isn't uploaded. Tell the others before you record.
+
 ## Sharing
 
 When you choose Share (print, email, WhatsApp or the Windows share panel), SnapLain passes the image to the app,
@@ -48,9 +62,10 @@ without you choosing to.
 
 ## Internet connections
 
-- **Microsoft Store version:** SnapLain makes no internet connections of its own. The Microsoft Store delivers
+- **Meetings**, when you use them, connect to Daily as described above.
+- **Microsoft Store version:** SnapLain makes no other internet connections of its own. The Microsoft Store delivers
   updates, under [Microsoft's Privacy Statement](https://privacy.microsoft.com/privacystatement).
-- **MSI version:** SnapLain makes no internet connections of its own. It's updated by installing a newer MSI.
+- **MSI version:** SnapLain makes no other internet connections of its own. It's updated by installing a newer MSI.
 - **Setup (.exe) version from our website or GitHub:** about once a day, SnapLain asks GitHub's public releases API whether a newer version
   exists. The request includes only the SnapLain version number. As with any web request, GitHub can see your IP
   address, which is covered by [GitHub's Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).

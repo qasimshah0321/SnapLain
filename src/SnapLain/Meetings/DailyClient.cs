@@ -1,0 +1,168 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SnapLain.Meetings;
+
+/// <summary>A meeting room: its name and the link people open to join.</summary>
+public sealed record MeetingRoom(string Name, Uri Url, DateTimeOffset Expires);
+
+public sealed class MeetingException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// Talks to Daily (daily.co), the video service meetings run on, with the user's own API key: makes a room for
+/// a new meeting and removes it when the meeting ends. The call itself (cameras, sound, screen sharing, chat)
+/// runs in Daily's own call page, which guests open from the link in any browser.
+/// </summary>
+public static class DailyClient
+{
+    static readonly Uri Api = new("https://api.daily.co/v1/");
+
+    /// <summary>How long a room lasts at most; everyone is asked to leave when it runs out.</summary>
+    public static readonly TimeSpan RoomLife = TimeSpan.FromHours(4);
+
+    static readonly HttpClient Http = new() { BaseAddress = Api, Timeout = TimeSpan.FromSeconds(20) };
+
+    static HttpRequestMessage Request(HttpMethod method, string path, string apiKey, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
+        return request;
+    }
+
+    /// <summary>Makes a room that anyone with the link can join, with screen sharing and chat.</summary>
+    public static async Task<MeetingRoom> CreateRoomAsync(string apiKey, CancellationToken cancel = default)
+    {
+        var expires = DateTimeOffset.UtcNow + RoomLife;
+        var body = new
+        {
+            // A random name: the link is the only way in, so it shouldn't be guessable.
+            name = "snaplain-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(),
+            privacy = "public",
+            properties = new
+            {
+                exp = expires.ToUnixTimeSeconds(),
+                eject_at_room_exp = true,
+                enable_chat = true,
+                enable_screenshare = true,
+                enable_prejoin_ui = true,
+                enable_people_ui = true,
+            },
+        };
+        var room = await SendAsync<RoomReply>(Request(HttpMethod.Post, "rooms", apiKey, body), cancel);
+        if (room?.Url is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var link) || !IsDailyLink(link))
+            throw new MeetingException("Daily didn't return a meeting link.");
+        return new MeetingRoom(room.Name ?? "", link, expires);
+    }
+
+    /// <summary>Removes the room, so the link stops working. Quietly does nothing if it's already gone.</summary>
+    public static async Task DeleteRoomAsync(string apiKey, string name, CancellationToken cancel = default)
+    {
+        try
+        {
+            await SendAsync<JsonElement>(Request(HttpMethod.Delete, "rooms/" + Uri.EscapeDataString(name), apiKey), cancel);
+        }
+        catch (MeetingException)
+        {
+            // Not found, or offline: the room runs out by itself anyway.
+        }
+    }
+
+    /// <summary>Checks a key by listing one room; throws <see cref="MeetingException"/> with the reason if it doesn't work.</summary>
+    public static Task CheckKeyAsync(string apiKey, CancellationToken cancel = default) =>
+        SendAsync<JsonElement>(Request(HttpMethod.Get, "rooms?limit=1", apiKey), cancel);
+
+    /// <summary>Only Daily's own call pages open in the meeting window (and get the camera and microphone).</summary>
+    public static bool IsDailyLink(Uri link) =>
+        link.Scheme == Uri.UriSchemeHttps && (link.Host == "daily.co" || link.Host.EndsWith(".daily.co", StringComparison.OrdinalIgnoreCase));
+
+    static async Task<T?> SendAsync<T>(HttpRequestMessage request, CancellationToken cancel)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(request, cancel);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new MeetingException("Couldn't reach Daily. Check the internet connection.", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancel.IsCancellationRequested)
+        {
+            throw new MeetingException("Daily didn't answer in time. Try again.", ex);
+        }
+        using (response)
+        {
+            string text = await response.Content.ReadAsStringAsync(cancel);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                throw new MeetingException("Daily didn't accept the API key. Copy it again from dashboard.daily.co › Developers.");
+            if (!response.IsSuccessStatusCode)
+                throw new MeetingException($"Daily said: {ErrorText(text) ?? response.ReasonPhrase} ({(int)response.StatusCode}).");
+            if (string.IsNullOrWhiteSpace(text))
+                return default;
+            try
+            {
+                return JsonSerializer.Deserialize<T>(text);
+            }
+            catch (JsonException ex)
+            {
+                throw new MeetingException("Daily's answer couldn't be read.", ex);
+            }
+        }
+    }
+
+    static string? ErrorText(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("info", out var info) ? info.GetString()
+                : doc.RootElement.TryGetProperty("error", out var error) ? error.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    sealed class RoomReply
+    {
+        [JsonPropertyName("name")] public string? Name { get; set; }
+        [JsonPropertyName("url")] public string? Url { get; set; }
+    }
+}
+
+/// <summary>The Daily API key, kept in the settings encrypted for this Windows user (DPAPI).</summary>
+public static class MeetingKey
+{
+    static readonly byte[] Purpose = Encoding.UTF8.GetBytes("SnapLain meeting API key");
+
+    public static string? Get()
+    {
+        if (Settings.AppSettings.Current.MeetingKeyProtected is not { Length: > 0 } stored)
+            return null;
+        try
+        {
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(stored), Purpose, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException)
+        {
+            return null; // made by another Windows user, or damaged: ask for it again
+        }
+    }
+
+    /// <summary>Stores the key (or forgets it when empty) and saves the settings; false if they couldn't be saved.</summary>
+    public static bool Set(string? key)
+    {
+        Settings.AppSettings.Current.MeetingKeyProtected = string.IsNullOrWhiteSpace(key) ? null
+            : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), Purpose, DataProtectionScope.CurrentUser));
+        return Settings.AppSettings.Current.Save();
+    }
+}

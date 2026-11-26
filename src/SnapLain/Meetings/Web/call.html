@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SnapLain meeting</title>
+<!-- The call area of SnapLain's meeting window: Daily's call (cameras, screen sharing, chat, people) in SnapLain's
+     colours, with a joining screen, a problem screen and short notices. It talks to the window through
+     chrome.webview messages: it reports what happens in the call, and the window's buttons send commands. -->
+<style>
+  :root {
+    --bg: #12131c; --surface: #1b1d2a; --surface2: #242738; --border: #343850;
+    --text: #eef0f8; --muted: #9ca2bd; --accent: #1e88e5; --danger: #e5484d;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #call { position: absolute; inset: 0; }
+  #call iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+  .screen { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 5;
+    transition: opacity .25s ease; }
+  .screen.gone { opacity: 0; pointer-events: none; }
+  .card { width: min(420px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 28px 28px 24px; text-align: center; }
+  .card h1 { font-size: 17px; font-weight: 600; margin: 14px 0 6px; }
+  .card p { color: var(--muted); margin: 0; font-size: 13px; }
+  .spinner { width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; border: 3px solid var(--surface2);
+    border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .problem-mark { width: 38px; height: 38px; margin: 0 auto; border-radius: 50%; background: #e5484d22;
+    color: var(--danger); display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+  .actions { display: flex; gap: 8px; justify-content: center; margin-top: 18px; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer;
+    border: 1px solid var(--border); background: transparent; color: var(--text); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  #toast { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -8px); z-index: 10; opacity: 0;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 7px 16px;
+    font-size: 13px; box-shadow: 0 6px 24px #0007; transition: opacity .2s ease, transform .2s ease;
+    pointer-events: none; max-width: calc(100% - 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.warn { border-color: #fcaa2088; }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } #toast, .screen { transition: none; } }
+</style>
+</head>
+<body>
+<div id="call"></div>
+
+<div id="joining" class="screen">
+  <div class="card">
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>Opening the meeting</h1>
+    <p>Connecting to the call. You'll check your camera and microphone before you join.</p>
+  </div>
+</div>
+
+<div id="problem" class="screen gone" role="alert">
+  <div class="card">
+    <div class="problem-mark" aria-hidden="true">!</div>
+    <h1 id="problem-title">Couldn't open the meeting</h1>
+    <p id="problem-text">Check the internet connection and try again.</p>
+    <div class="actions"><button class="primary" id="retry">Try again</button></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="daily.js"></script>
+<script>
+(() => {
+  const host = window.chrome && window.chrome.webview;
+  const send = msg => host && host.postMessage(msg);
+  const params = new URLSearchParams(location.search);
+  const roomUrl = params.get("room");
+  const $ = id => document.getElementById(id);
+
+  let call = null, sidebar = null, unread = 0, myName = "", toastTimer = 0, joined = false, failed = false;
+
+  // Daily's errors come as text or as objects; make them readable.
+  function reason(e) {
+    if (!e) return "";
+    if (typeof e === "string") return e;
+    return e.errorMsg || (e.error && (e.error.msg || e.error.message)) || e.message || e.msg || "";
+  }
+
+  function show(screen) {
+    for (const id of ["joining", "problem"]) $(id).classList.toggle("gone", id !== screen);
+  }
+
+  function toast(text, warn) {
+    const t = $("toast");
+    t.textContent = text;
+    t.classList.toggle("warn", !!warn);
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 3600);
+  }
+
+  function problem(title, text) {
+    $("problem-title").textContent = title;
+    $("problem-text").textContent = text;
+    show("problem");
+    send({ type: "state", state: "error", message: text });
+  }
+
+  function counts() {
+    if (!call) return;
+    const c = call.participantCounts();
+    send({ type: "people", count: c.present });
+  }
+
+  function setUnread(n) {
+    unread = n;
+    send({ type: "unread", count: n });
+  }
+
+  function start() {
+    if (!roomUrl) { problem("No meeting link", "The meeting link is missing."); return; }
+    if (typeof Daily === "undefined") { problem("Couldn't load the meeting", "Part of SnapLain is missing. Reinstall SnapLain."); return; }
+    show("joining");
+    joined = false; failed = false;
+    send({ type: "state", state: "connecting" });
+    if (call) { call.destroy(); call = null; }
+    call = Daily.createFrame($("call"), {
+      showLeaveButton: false,          // SnapLain's Leave / End meeting button does this, with the right questions
+      showFullscreenButton: true,
+      iframeStyle: { width: "100%", height: "100%", border: "0" },
+      theme: { colors: {
+        accent: "#1E88E5", accentText: "#FFFFFF",
+        background: "#1B1D2A", backgroundAccent: "#242738",
+        baseText: "#EEF0F8", border: "#343850",
+        mainAreaBg: "#12131C", mainAreaBgAccent: "#242738", mainAreaText: "#EEF0F8",
+        supportiveText: "#9CA2BD",
+      } },
+    });
+
+    call.on("loaded", () => { show(null); send({ type: "state", state: "lobby" }); });
+    call.on("joined-meeting", e => {
+      joined = true;
+      myName = (e && e.participants && e.participants.local && e.participants.local.user_name) || "";
+      send({ type: "state", state: "joined" });
+      counts();
+    });
+    call.on("participant-counts-updated", counts);
+    call.on("participant-joined", e => {
+      const name = e && e.participant && e.participant.user_name;
+      toast(name ? `${name} joined` : "Someone joined");
+      counts();
+    });
+    call.on("participant-left", e => {
+      const name = e && e.participant && e.participant.user_name;
+      if (name) toast(`${name} left`);
+      counts();
+    });
+    call.on("participant-updated", e => {
+      if (e && e.participant && e.participant.local) myName = e.participant.user_name || myName;
+    });
+    call.on("sidebar-view-changed", e => {
+      sidebar = e ? e.view : null;
+      if (sidebar === "chat") setUnread(0);
+      send({ type: "sidebar", view: sidebar });
+    });
+    // Daily's chat sends each message as an app message; count the ones that arrive while the chat is closed.
+    call.on("app-message", e => {
+      const data = e && e.data;
+      if (data && data.event === "chat-msg" && sidebar !== "chat") {
+        setUnread(unread + 1);
+        toast(`${data.name || "Someone"}: ${data.message || ""}`);
+      }
+    });
+    call.on("left-meeting", () => { if (joined) send({ type: "state", state: "left" }); });
+    call.on("error", e => {
+      if (failed) return;
+      failed = true;
+      const msg = reason(e);
+      if (!joined) {
+        // The link doesn't work (the meeting has ended, doesn't exist, or is full): say so plainly.
+        problem("Couldn't join the meeting", (msg || "The meeting couldn't be joined.") + " Check the link with whoever sent it.");
+      } else {
+        send({ type: "state", state: "error", message: msg || "The call stopped unexpectedly." });
+      }
+    });
+    call.on("load-attempt-failed", () =>
+      problem("Couldn't open the meeting", "The meeting service couldn't be reached. Check the internet connection and try again."));
+
+    call.join({ url: roomUrl }).catch(err => {
+      if (failed) return; // already explained by the error event
+      failed = true;
+      problem("Couldn't join the meeting", (reason(err) || "The meeting couldn't be joined.") + " Check the link with whoever sent it.");
+    });
+  }
+
+  $("retry").addEventListener("click", start);
+
+  if (host) host.addEventListener("message", e => {
+    const m = e.data || {};
+    if (!call) return;
+    switch (m.cmd) {
+      case "sidebar":
+        call.setSidebarView(sidebar === m.view ? null : m.view);
+        break;
+      case "toast":
+        toast(m.text, m.warn);
+        break;
+      case "announce":
+        // Into everyone's chat, so the people in the meeting know (e.g. that it's being recorded).
+        try {
+          call.sendAppMessage({ event: "chat-msg", message: m.text, name: myName ? `${myName} (SnapLain)` : "SnapLain", room: "main-room" }, "*");
+        } catch (_) { /* not in the call yet */ }
+        if (m.toast) toast(m.toast);
+        break;
+      case "leave":
+        call.leave().finally(() => send({ type: "state", state: "left" }));
+        joined = false;
+        break;
+    }
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>

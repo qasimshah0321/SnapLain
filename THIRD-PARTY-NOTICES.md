@@ -2,6 +2,24 @@
 
 SnapLain's own code is under the MIT license (see `LICENSE`). It includes the following third-party work.
 
+## Microsoft Edge WebView2 SDK
+
+- Package: `Microsoft.Web.WebView2` from NuGet (`Microsoft.Web.WebView2.*.dll`, `WebView2Loader.dll`)
+- Used for: showing the meeting page (Daily's call page) in the Edge engine that comes with Windows
+- License: BSD 3-Clause, Copyright (C) Microsoft Corporation, https://www.nuget.org/packages/Microsoft.Web.WebView2/
+
+## daily-js
+
+- Package: `@daily-co/daily-js` 0.94.0 from npm (`Meetings/Web/daily.js`, licence in `Meetings/Web/daily-js-LICENSE.txt`)
+- Used for: showing Daily's call (cameras, screen sharing, chat, people) in the meeting window, in SnapLain's colours
+- License: BSD 2-Clause, Copyright (c) Daily
+
+## System.Security.Cryptography.ProtectedData
+
+- Package: `System.Security.Cryptography.ProtectedData` 8.0.0 from NuGet
+- Used for: keeping the meeting API key encrypted for your Windows account
+- License: MIT, Copyright (c) .NET Foundation and Contributors
+
 ## System.Speech
 
 - Package: `System.Speech` 8.0.0 from NuGet (`System.Speech.dll`, installed next to `SnapLain.exe`)
