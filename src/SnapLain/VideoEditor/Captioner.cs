@@ -196,20 +196,23 @@ public static class Captioner
     /// Writes the captions as an .srt subtitles file for an exported video: times moved to where they land in
     /// the export (after the trim and cuts), and split where a cut falls inside one.
     /// </summary>
-    public static void WriteSrt(string path, IEnumerable<TextOverlay> captions, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+    public static void WriteSrt(string path, IEnumerable<TextOverlay> captions, IReadOnlyList<VideoPart> parts)
     {
         var entries = new List<(TimeSpan Start, TimeSpan End, string Text)>();
         var output = TimeSpan.Zero;
-        foreach (var (start, end) in parts)
+        foreach (var part in parts)
         {
+            var (start, end) = part;
+            double speed = Math.Max(1, part.Speed);
             foreach (var caption in captions)
             {
                 var from = caption.Start > start ? caption.Start : start;
                 var to = caption.End < end ? caption.End : end;
-                if (to - from >= TimeSpan.FromMilliseconds(100))
-                    entries.Add((output + (from - start), output + (to - start), caption.Text));
+                // Over a sped-up part it's on screen for less time; too short to read, it's left out.
+                if ((to - from) / speed >= TimeSpan.FromMilliseconds(100))
+                    entries.Add((output + (from - start) / speed, output + (to - start) / speed, caption.Text));
             }
-            output += end - start;
+            output += part.OutputLength;
         }
         var srt = new StringBuilder();
         int number = 1;

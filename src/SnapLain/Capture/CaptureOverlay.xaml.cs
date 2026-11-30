@@ -26,6 +26,22 @@ public partial class CaptureOverlay : Window
 
     public Int32Rect? Result { get; private set; }
 
+    /// <summary>The last area chosen (in this shot's pixels), picked again with R; null when there's none on screen.</summary>
+    public Int32Rect? RepeatArea { get; init; }
+
+    /// <summary>R picks the area chosen last time: taken at once, or shown with the bar when recording.</summary>
+    bool OnRepeatKey(Key key)
+    {
+        if (key != Key.R || RepeatArea is not Int32Rect last || ClampToImage(last) is not { Width: > 1, Height: > 1 } area)
+            return false;
+        Result = area;
+        if (_confirm)
+            Choose(area);
+        else
+            DialogResult = true;
+        return true;
+    }
+
     /// <summary>
     /// In <paramref name="confirm"/> mode (recording) a finished selection isn't taken at once: it stays on screen
     /// with a bar to start, so the area can be checked, or dragged again, first.
@@ -59,6 +75,8 @@ public partial class CaptureOverlay : Window
         {
             Activate();
             Focus();
+            if (RepeatArea is not null && !HintText.Text.Contains("R:"))
+                HintText.Text = HintText.Text.Replace("  ·  Esc", "  ·  R: same area as last time  ·  Esc");
             var at = Mouse.GetPosition(this);
             UpdateHover(at);
             UpdateLoupe(at);
@@ -67,6 +85,8 @@ public partial class CaptureOverlay : Window
         {
             if (e.Key == Key.Escape)
                 DialogResult = false;
+            else if (OnRepeatKey(e.Key))
+                e.Handled = true;
             else if (OnMagnifierKey(e.Key))
                 e.Handled = true;
             else if (_confirm)

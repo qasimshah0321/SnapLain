@@ -24,6 +24,10 @@ namespace SnapLain;
 public sealed record CaptureItem(string Path, string Name, string Detail, ImageSource? Thumbnail)
 {
     public bool IsVideo => CaptureLibrary.IsVideo(Path);
+    public bool IsAudio => CaptureLibrary.IsAudio(Path);
+
+    /// <summary>A recording (video or sound): played in the default app and copied as a file.</summary>
+    public bool IsMedia => IsVideo || IsAudio;
 
     // Screen readers name list rows by ToString; the record default would print every member, thumbnail included.
     public override string ToString() => $"{Name}, {Detail}";
@@ -260,6 +264,23 @@ public partial class MainWindow : Window
 
     public void CaptureFullscreen() => _ = RunCapture(async hide => await CaptureService.CaptureFullscreenAsync(hide));
 
+    /// <summary>Captures the area captured (or recorded) last time again, at once: for before/after shots.</summary>
+    public void CaptureLastRegion()
+    {
+        if (CaptureService.LastArea is null)
+        {
+            Notify("No area to repeat yet", "Capture or record an area first. Then this captures the same area again in one go.");
+            return;
+        }
+        _ = RunCapture(async hide =>
+        {
+            var image = await CaptureService.CaptureLastAreaAsync(hide);
+            if (image is null)
+                Notify("The last area isn't on screen", "It was on a monitor that isn't connected now. Capture an area to start again.");
+            return image;
+        });
+    }
+
     public void CaptureDelayed() => _ = RunCapture(hide => CaptureService.CaptureInteractiveAsync(hide, AppSettings.Current.CaptureDelaySeconds));
 
     /// <summary>Shows the chosen delay on the delayed-capture card (and in the tray menu, which reads it when opened).</summary>
@@ -271,6 +292,8 @@ public partial class MainWindow : Window
     }
 
     void Capture_Click(object sender, RoutedEventArgs e) => CaptureRegion();
+
+    void RepeatArea_Click(object sender, RoutedEventArgs e) => CaptureLastRegion();
 
     void Scrolling_Click(object sender, RoutedEventArgs e) => CaptureScrolling();
 
@@ -305,7 +328,7 @@ public partial class MainWindow : Window
 
     void PinItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is not CaptureItem { IsVideo: false } item)
+        if (ItemOf(sender) is not CaptureItem { IsMedia: false } item)
             return;
         try
         {
@@ -351,10 +374,17 @@ public partial class MainWindow : Window
             // The window is hidden for the shot only if it is showing; started from the tray it stays hidden.
             if (await capture(IsVisible ? this : null) is BitmapSource image)
             {
-                foreach (var editor in previous)
-                    editor.Close();
-                replaced = true;
-                new EditorWindow(new SnapDocument(image), capturedAt: DateTime.Now).Show();
+                if (AppSettings.Current.AfterCapture == AfterCapture.Edit)
+                {
+                    foreach (var editor in previous)
+                        editor.Close();
+                    replaced = true;
+                    new EditorWindow(new SnapDocument(image), capturedAt: DateTime.Now).Show();
+                }
+                else
+                {
+                    AfterCaptureWithoutEditor(image, AppSettings.Current.AfterCapture); // open editors stay as they were
+                }
             }
         }
         finally
@@ -363,6 +393,42 @@ public partial class MainWindow : Window
                 foreach (var editor in previous)
                     CaptureService.ShowAfterCapture(editor);
             _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Settings › After a capture, other than opening the editor: the screenshot is kept in Recent captures, then
+    /// copied or pinned as chosen, and a notification says what happened.
+    /// </summary>
+    void AfterCaptureWithoutEditor(BitmapSource image, AfterCapture choice)
+    {
+        string path = CaptureLibrary.NewPath(DateTime.Now);
+        bool kept;
+        try
+        {
+            CaptureLibrary.Save(path, image);
+            kept = true;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            kept = false;
+        }
+        string where = kept ? "It's in Recent captures, to edit later." : $"It couldn't be saved to {CaptureLibrary.Folder}.";
+        string size = $"{image.PixelWidth} × {image.PixelHeight}";
+        switch (choice)
+        {
+            case AfterCapture.Copy:
+                Notify(EditorWindow.SetClipboardImage(image) ? $"Screenshot copied ({size})" : "Couldn't copy: the clipboard is busy",
+                    "Paste it anywhere with Ctrl+V. " + where);
+                break;
+            case AfterCapture.Pin:
+                PinWindow.Pin(image);
+                if (!kept)
+                    Notify("Screenshot pinned", where);
+                break;
+            default:
+                Notify($"Screenshot kept ({size})", kept ? "Open it from Recent captures to edit, copy or share." : where);
+                break;
         }
     }
 
@@ -460,6 +526,22 @@ public partial class MainWindow : Window
     }
 
     void Record_Click(object sender, RoutedEventArgs e) => RecordScreen();
+    void RecordCamera_Click(object sender, RoutedEventArgs e) => RecordCameraOnly();
+    void RecordSound_Click(object sender, RoutedEventArgs e) => RecordSoundOnly();
+
+    /// <summary>Records the camera alone (no screen): its picture is the whole video. Stops the recording running, if any.</summary>
+    public void RecordCameraOnly() => RecordOrStop(RecordingSource.Camera);
+
+    /// <summary>Records sound alone (the microphone and/or the computer's sound) to an .m4a. Stops the recording running, if any.</summary>
+    public void RecordSoundOnly() => RecordOrStop(RecordingSource.Sound);
+
+    void RecordOrStop(RecordingSource source)
+    {
+        if (_recorder is not null || _recordingHud is not null)
+            RecordScreen(); // stops it
+        else
+            _ = RunRecording(source);
+    }
 
     // ---- meetings ------------------------------------------------------------------------------
 
@@ -473,13 +555,19 @@ public partial class MainWindow : Window
     void JoinMeeting_Click(object sender, RoutedEventArgs e) => JoinMeeting();
 
     public void StartMeeting() => _ = Meetings.Meetings.StartAsync(this);
+    void PersonalMeeting_Click(object sender, RoutedEventArgs e) => StartPersonalMeeting();
+    public void StartPersonalMeeting() => _ = Meetings.Meetings.StartPersonalAsync(this);
+    void ScheduleMeeting_Click(object sender, RoutedEventArgs e) => ScheduleMeeting();
+    public void ScheduleMeeting() => _ = Meetings.Meetings.ScheduleAsync(this);
     public void JoinMeeting() => Meetings.Meetings.Join(this);
 
     /// <summary>
     /// Pick an area, count down, record until Stop, then save the MP4 to the screenshot folder. SnapLain's
     /// window stays out of the way meanwhile; the toolbar and outline are left out of the video.
+    /// Camera-only and sound-only recordings skip picking an area: the toolbar shows on the screen with the pointer,
+    /// with the camera's bubble as a preview, and the sound choices from the last recording.
     /// </summary>
-    async Task RunRecording()
+    async Task RunRecording(RecordingSource source = RecordingSource.Screen)
     {
         if (_busy)
             return;
@@ -490,7 +578,7 @@ public partial class MainWindow : Window
         RecordingFrame? frame = null;
         try
         {
-            if (await CaptureService.PickAreaToRecordAsync() is not RecordingRequest request)
+            if ((source == RecordingSource.Screen ? await CaptureService.PickAreaToRecordAsync() : WithoutArea(source)) is not RecordingRequest request)
                 return;
             var area = request.Area;
             if (area.Width < 16 || area.Height < 16)
@@ -499,8 +587,11 @@ public partial class MainWindow : Window
                 return;
             }
 
-            frame = new RecordingFrame(area);
-            frame.Show();
+            if (source == RecordingSource.Screen)
+            {
+                frame = new RecordingFrame(area);
+                frame.Show();
+            }
             hud = new RecordingHud(area, request.Microphone, request.SystemSound, request.Camera);
             hud.SetShortcut(ActiveHotkeyFor(HotkeyKind.Record)?.ToString());
             _recordingHud = hud;
@@ -513,13 +604,16 @@ public partial class MainWindow : Window
                 return;
             }
 
-            string path = CaptureLibrary.NewPath(DateTime.Now, ".mp4");
+            string path = CaptureLibrary.NewPath(DateTime.Now, source == RecordingSource.Sound ? ".m4a" : ".mp4");
             Directory.CreateDirectory(CaptureLibrary.Folder);
             CaptureLibrary.DeleteUnfinishedRecordings();
             var settings = AppSettings.Current;
-            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound, camera,
+            // Camera only: the camera is the whole picture, so it isn't drawn as a bubble on top as well.
+            var recorder = new ScreenRecorder(area, path, request.Microphone, request.SystemSound,
+                source == RecordingSource.Screen ? camera : null,
                 new RecordingOptions(settings.CursorHighlight, settings.ClickRings, settings.ReduceNoise,
-                    settings.RecordFramesPerSecond, settings.RecordQuality));
+                    settings.RecordFramesPerSecond, settings.RecordQuality, settings.ShowKeystrokes, source),
+                source == RecordingSource.Camera ? camera?.Frames : null);
             hud.StopRequested += recorder.Stop;
             hud.PauseChanged += paused => recorder.IsPaused = paused;
             _recorder = recorder;
@@ -543,7 +637,8 @@ public partial class MainWindow : Window
                 hud.ShowSaving();
                 var length = await recorder.Completion;
                 CaptureLibrary.NotifyChanged();
-                Notify("Recording saved", $"{Path.GetFileName(path)}  ·  {FormatDuration(length)}. Click to open SnapLain.");
+                Notify(source == RecordingSource.Sound ? "Sound recording saved" : "Recording saved",
+                    $"{Path.GetFileName(path)}  ·  {FormatDuration(length)}. Click to open SnapLain.");
             }
             catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or OutOfMemoryException)
             {
@@ -566,6 +661,21 @@ public partial class MainWindow : Window
                 CaptureService.ShowAfterCapture(this);
             _busy = false;
         }
+    }
+
+    /// <summary>
+    /// A camera-only or sound-only recording: no area to pick. The toolbar goes on the screen with the pointer; the
+    /// sound is as chosen last time (sound only always has some: the microphone, if both were off).
+    /// </summary>
+    static RecordingRequest WithoutArea(RecordingSource source)
+    {
+        var settings = AppSettings.Current;
+        var screen = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+        bool microphone = settings.RecordMicrophone, systemSound = settings.RecordSystemSound;
+        if (source == RecordingSource.Sound && !microphone && !systemSound)
+            microphone = true;
+        return new RecordingRequest(new Int32Rect(screen.X, screen.Y, screen.Width, screen.Height), microphone, systemSound,
+            settings.RecordCountdown, Camera: source == RecordingSource.Camera);
     }
 
     CameraBubble? _cameraBubble;
@@ -686,7 +796,9 @@ public partial class MainWindow : Window
         lock (_thumbs)
         {
             if (!_thumbs.TryGetValue(key, out info))
-                _thumbs[key] = info = CaptureLibrary.IsVideo(entry.Path) ? LoadVideoThumbnail(entry.Path) : LoadThumbnail(entry.Path);
+                _thumbs[key] = info = CaptureLibrary.IsVideo(entry.Path) ? LoadVideoThumbnail(entry.Path)
+                    : CaptureLibrary.IsAudio(entry.Path) ? LoadAudioInfo(entry.Path)
+                    : LoadThumbnail(entry.Path);
         }
 
         string size = info.Width > 0 ? $"{info.Width} × {info.Height}  ·  " : "";
@@ -709,6 +821,21 @@ public partial class MainWindow : Window
             return (Detach(frame), (int)video.Width, (int)video.Height, video.Duration);
         }
         catch (Exception ex) when (ex is IOException or COMException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
+        {
+            return (null, 0, 0, null);
+        }
+    }
+
+    /// <summary>A sound recording's length; it has no picture to show.</summary>
+    static (ImageSource?, int, int, TimeSpan?) LoadAudioInfo(string path)
+    {
+        try
+        {
+            var file = Windows.Storage.StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult();
+            var music = file.Properties.GetMusicPropertiesAsync().AsTask().GetAwaiter().GetResult();
+            return (null, 0, 0, music.Duration);
+        }
+        catch (Exception ex) when (ex is IOException or COMException or UnauthorizedAccessException or NotSupportedException)
         {
             return (null, 0, 0, null);
         }
@@ -791,10 +918,10 @@ public partial class MainWindow : Window
             VideoEditor.VideoEditorWindow.OpenFile(item.Path, this);
     }
 
-    /// <summary>Images open in the editor; recordings play in the default video app.</summary>
+    /// <summary>Images open in the editor; recordings play in the default video (or music) app.</summary>
     void OpenItem(CaptureItem item)
     {
-        if (!item.IsVideo)
+        if (!item.IsMedia)
         {
             EditorWindow.OpenFile(item.Path, this);
             return;
@@ -813,7 +940,7 @@ public partial class MainWindow : Window
     {
         if (ItemOf(sender) is not CaptureItem item)
             return;
-        if (item.IsVideo)
+        if (item.IsMedia)
         {
             // As a file, the way Explorer copies it, so it pastes into chats, mail and folders.
             Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path });

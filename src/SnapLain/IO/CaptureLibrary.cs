@@ -21,7 +21,7 @@ public static class CaptureLibrary
     const string LegacyPrefix = "SnapIT_"; // captures saved before the app was renamed
     const string PixoraPrefix = "Pixora_"; // captures saved before the rename to SnapLain
     const string TimeFormat = "yyyy-MM-dd_HH-mm-ss";
-    static readonly string[] Extensions = { ".png", ".mp4" };
+    static readonly string[] Extensions = { ".png", ".mp4", ".m4a" };
 
     static readonly string Pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
 
@@ -104,6 +104,9 @@ public static class CaptureLibrary
     }
 
     public static bool IsVideo(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A sound-only recording (.m4a): played in the default app, copied as a file, not edited.</summary>
+    public static bool IsAudio(string path) => path.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>For files added other than through <see cref="Save"/> (recordings), so views listing the folder refresh.</summary>
     public static void NotifyChanged() => Changed?.Invoke();

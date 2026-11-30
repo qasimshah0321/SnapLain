@@ -1,4 +1,4 @@
-# SnapLain feature roadmap (after 0.13.0)
+# SnapLain feature roadmap (after 0.14.0)
 
 What SnapLain could add next, judged against the tools people compare it with. It covers the whole app:
 screenshots, screen recording, the video editor, meetings, sharing and the app itself.
@@ -20,29 +20,61 @@ screenshots, screen recording, the video editor, meetings, sharing and the app i
   it in marketing text.
 - **Effort** is a rough size for this codebase: **S** about a day, **M** a few days, **L** a week or more.
 
-## Top 10 to build next
+## Status
 
-These are the items with the most value for the effort, in the suggested order.
+Items marked **Done** below shipped; the rest are open.
+
+### Done in 0.14.0
+
+| Feature | Area | Notes |
+|---|---|---|
+| Waiting room and private meetings | Meetings | People ask to join; Let in / Turn away / Let all in; falls back to an open room if the Daily plan refuses |
+| Host controls: mute everyone, lock | Meetings | Host menu; removing someone is in Daily's People list |
+| 30/60 fps and quality setting | Recording | Settings › Screen recording › Video |
+| Pin a screenshot to the screen | Screenshots | Main window, tray, editor Share menu, Recent captures |
+| Magnifier and pixel crosshair while selecting | Screenshots | Arrow keys nudge 1 px, C copies the colour, M hides it |
+| Shapes, arrows, highlight and blur in the video editor | Video editor | Zoom with the picture; drawn into MP4 and GIF exports |
+| Code-signing support in the installer build | App | `installer/build.ps1`; **still needs a certificate** to actually sign |
+
+### Built for 0.15.0 (not released yet)
+
+These were the "next to build" list after 0.14.0; all eight are built and tested in the harness.
+
+| # | Feature | Area | Where it is |
+|---|---|---|---|
+| 1 | Repeat last region | Screenshots | Right-click Capture, the tray, or R while choosing an area |
+| 2 | Personal meeting link | Meetings | Meeting menu and tray; copy or replace it in Settings › Meetings |
+| 3 | After-capture actions | Screenshots | Settings › After a capture: editor, copy, just keep, or pin |
+| 4 | Keystroke display | Recording | Settings › Screen recording › Show keyboard shortcuts (shortcuts only, never typing) |
+| 5 | Speed up parts of a video; crop and resize on export | Video editor | Speed up (S) and 2×/4×/8× per section; Frame and size: Crop (C), 1080p/720p/480p |
+| 6 | Schedule a meeting (calendar invite) | Meetings | Schedule a meeting…: an `.ics` with the personal link, opened in the calendar app |
+| 7 | Camera-only and audio-only recording | Recording | Right-click Record, or the tray; sound only saves an `.m4a` |
+| 8 | Remove long silences | Video editor | Remove silences: pauses of 2 s or more become ordinary cuts |
+
+### Still to verify
+
+- A live Daily call with a second person: waiting room, Mute everyone else, Lock (only tested with simulated page messages).
+- A real 60 fps recording and the magnifier's look on an unlocked PC.
+- 0.15.0 on a real desktop: the keystroke labels in a real recording, camera-only with a real webcam, the personal
+  room and a scheduled invite against a real Daily account, and opening an `.ics` in Outlook or Windows Calendar.
+
+## Next to build
+
+The list above is built; the next items come from the sections below. The strongest candidates:
 
 | # | Feature | Area | Who has it | Effort | Why now |
 |---|---|---|---|---|---|
-| 1 | Test a live call, then add a waiting room and private meetings | Meetings | Zoom, Teams, Meet | S | Anyone with the link can walk in today; businesses expect the host to admit people |
-| 2 | Host controls: mute all, remove someone, lock the meeting | Meetings | Zoom, Teams, Meet | M | Basic control for a business call |
-| 3 | 30/60 fps and quality setting | Recording | OBS, Camtasia, ShareX | S | Smooth scrolling and demos; a small change |
-| 4 | Pin a screenshot to the screen | Screenshots | Snipaste, ShareX | S | Keep a reference image on top while you work |
-| 5 | Magnifier and pixel crosshair while selecting | Screenshots | ShareX, Greenshot, Snipaste | S | Pixel-exact regions on high-DPI screens |
-| 6 | Shapes, arrows and blur in the video editor | Video editor | Camtasia, Snagit | M | Hide emails and keys in a recording after the fact |
-| 7 | Keystroke display | Recording | Camtasia | M | Shortcuts visible in software tutorials |
-| 8 | Schedule a meeting (calendar invite) | Meetings | Zoom, Teams, Meet | M | Meetings are planned, not only started now |
-| 9 | Speed up parts of a video, and crop and resize on export | Video editor | Camtasia, most editors | M | Skip waiting and loading; fit platform sizes |
-| 10 | Code-signed installer | App | Every commercial tool | S | Removes the SmartScreen "unknown publisher" warning |
+| 1 | Upload and share a link (own cloud storage) | Sharing | Loom, ShareX, CleanShot | L | Sending a link beats attaching a file |
+| 2 | Smart redaction (find emails, numbers and keys, blur them) | Screenshots | Snagit, CleanShot | M | Safer sharing with one click |
+| 3 | Beautify: background, padding and shadow | Screenshots | CleanShot, Snagit | S | Polished shots for docs and social posts |
+| 4 | Code signing with a real certificate | App | Every paid tool | S | Removes the SmartScreen warning (needs a certificate) |
 
 ## Meetings (business)
 
 The meeting feature is new, so this is where the gap with Zoom and Teams is largest. Several items need only a
 room setting or a meeting token from Daily, not new video code.
 
-### Waiting room and private meetings (High, S)
+### Waiting room and private meetings (Done in 0.14.0)
 - **Who has it:** Zoom (waiting room, passcode), Teams (lobby), Meet (knocking).
 - **Today:** rooms are public, so anyone with the link gets in.
 - **In SnapLain:** create rooms with Daily's `privacy: "private"` and `enable_knocking`. Give the host an owner
@@ -51,20 +83,20 @@ room setting or a meeting token from Daily, not new video code.
 - **First:** test a live call with a real Daily key. The people count, unread badge and recording notice in chat
   have only been tested with simulated page messages.
 
-### Host controls (High, M)
+### Host controls (Done in 0.14.0: mute everyone, lock; remove via People)
 - **Who has it:** Zoom, Teams, Meet.
 - **What it means:** mute everyone, turn off someone's camera, remove a participant, lock the meeting, and end
   screen sharing by others.
 - **In SnapLain:** Daily Prebuilt shows these controls to an owner (from the owner token above). Add "Mute all"
   and "Lock meeting" buttons to SnapLain's header using daily-js `updateParticipants`.
 
-### Scheduled meetings and calendar invites (Medium, M)
+### Scheduled meetings and calendar invites (Built for 0.15.0)
 - **Who has it:** Zoom, Teams and Meet, all with Outlook and Google Calendar.
 - **In SnapLain:** pick a date, time and length; create the room with a matching `nbf`/`exp`, and produce an
   `.ics` file or a "Add to Outlook/Google Calendar" link. Rooms currently expire 4 hours after creation.
 - **Also:** a list of upcoming meetings in the main window.
 
-### Personal meeting link (Medium, S)
+### Personal meeting link (Built for 0.15.0)
 - **Who has it:** Zoom (Personal Meeting ID), Teams (Meet now).
 - **In SnapLain:** a reusable room per user (`snaplain-<name>`) that never expires, for "just call me" links in
   email signatures.
@@ -104,20 +136,20 @@ room setting or a meeting token from Daily, not new video code.
 
 ## Screenshots and the capture editor
 
-### Pin to screen (High, S)
+### Pin to screen (Done in 0.14.0)
 - **Who has it:** Snipaste (its best-known feature), ShareX.
 - **What it means:** a captured region floats above all windows (move, zoom, change opacity, close with Esc), for
   copying numbers from one app to another or keeping a design reference visible.
 - **In SnapLain:** a borderless topmost window from the capture result; "Pin" next to Edit and Copy in the capture
   overlay and Recent captures.
 
-### Magnifier and crosshair while selecting (High, S)
+### Magnifier and crosshair while selecting (Done in 0.14.0)
 - **Who has it:** ShareX, Greenshot, Snipaste.
 - **What it means:** a zoomed loupe beside the cursor with pixel coordinates and the colour under it. Arrow keys
   move the selection edge one pixel at a time.
 - **In SnapLain:** drawn in `CaptureOverlay` from the frozen screen bitmap it already has.
 
-### Repeat last region (Medium, S)
+### Repeat last region (Built for 0.15.0)
 - **Who has it:** ShareX (capture last region), Snagit (previous area).
 - **What it means:** the same area captured again with one shortcut, for before/after shots and documentation.
 
@@ -165,9 +197,9 @@ These items carry over from `docs/recording-feature-gaps.md` and are still open.
 
 | Feature | Who has it | Effort | Priority |
 |---|---|---|---|
-| 30/60 fps and a quality/size setting | OBS, Camtasia, ShareX | S | High |
-| Keystroke display (only Ctrl/Alt/Win shortcuts by default, so no typed text or passwords) | Camtasia | M | Medium |
-| Camera-only and audio-only recording | Loom, most recorders | S | Medium |
+| 30/60 fps and a quality/size setting | OBS, Camtasia, ShareX | S | **Done in 0.14.0** |
+| Keystroke display (only Ctrl/Alt/Win shortcuts by default, so no typed text or passwords) | Camtasia | M | **Built for 0.15.0** |
+| Camera-only and audio-only recording | Loom, most recorders | S | **Built for 0.15.0** |
 | Separate microphone and system-sound tracks, with volume per track in the editor | OBS | S | Low |
 | Pointer smoothing and hiding an idle pointer | Screen Studio, FocuSee | M | Low |
 | Replay buffer ("save the last 30 seconds") | OBS | M | Low |
@@ -177,10 +209,10 @@ These items carry over from `docs/recording-feature-gaps.md` and are still open.
 
 | Feature | Who has it | Effort | Priority |
 |---|---|---|---|
-| Shapes, arrows, highlight and **blur** as timed overlays (reuse the screenshot editor) | Camtasia, Snagit | M | High |
-| Speed up or slow down a section (2×, 4×, 8×) | Camtasia, most editors | M | Medium |
-| Crop the frame; export size (1080p, 720p, original) and quality | Camtasia, most editors | S | Medium |
-| Remove long silences as suggested cuts (filler words later, using the captioner) | Loom, Descript | M | Medium |
+| Shapes, arrows, highlight and **blur** as timed overlays | Camtasia, Snagit | M | **Done in 0.14.0** |
+| Speed up or slow down a section (2×, 4×, 8×) | Camtasia, most editors | M | **Built for 0.15.0** |
+| Crop the frame; export size (1080p, 720p, original) and quality | Camtasia, most editors | S | **Built for 0.15.0** (quality stays in Settings) |
+| Remove long silences as suggested cuts (filler words later, using the captioner) | Loom, Descript | M | **Built for 0.15.0** (silences; filler words still open) |
 | Volume, fade in/out and background music | Camtasia | M | Low |
 | Join several clips, and an intro or outro title card | Camtasia | L | Low |
 | Burn captions into the video (today they're editable text and an `.srt`) | Loom, Camtasia | S | Low |
@@ -194,7 +226,7 @@ These items carry over from `docs/recording-feature-gaps.md` and are still open.
   so SnapLain needs no server. This needs sign-in handling.
 - **Loom extras:** viewer comments at a time in the video, reactions and view counts. These need a hosted service.
 
-### After-capture actions (Medium, S)
+### After-capture actions (Built for 0.15.0; upload waits for the share link)
 - **Who has it:** ShareX (after-capture tasks).
 - **What it means:** choose what happens after each capture: open the editor, copy only, save only, pin, or
   upload, set once in Settings instead of chosen each time.
@@ -207,7 +239,7 @@ These items carry over from `docs/recording-feature-gaps.md` and are still open.
 
 | Feature | Why | Effort | Priority |
 |---|---|---|---|
-| Code-signed installer and exe | Removes SmartScreen's "Windows protected your PC" and the "unknown publisher" prompt; many companies block unsigned apps | S (plus a certificate) | High |
+| Code-signed installer and exe | Removes SmartScreen's "Windows protected your PC" and the "unknown publisher" prompt; many companies block unsigned apps | S (plus a certificate) | Build support done in 0.14.0; **needs a certificate** |
 | Light theme, following Windows | The app is dark only; some offices and users prefer light | M | Medium |
 | Other languages (localised UI) | Reaches non-English users; the strings are in XAML and code today | L | Medium |
 | Accessibility pass (screen reader names, keyboard-only use, high contrast) | Required by many company and government buyers | M | Medium |
@@ -218,11 +250,11 @@ These items carry over from `docs/recording-feature-gaps.md` and are still open.
 
 ## Suggested order
 
-1. **Meetings ready for business:** a live test, then the waiting room and private rooms, then host controls.
-   These are small changes with a big trust gain.
-2. **Quick wins:** 60 fps, pin to screen, the magnifier, repeat last region and the signed installer.
-3. **Video editor overlays and blur,** then speed and crop.
-4. **Scheduled meetings, the personal link** and the keystroke display.
+1. ~~Meetings ready for business: waiting room, private rooms, host controls~~ (done in 0.14.0; a live test is still due).
+2. ~~Quick wins: 60 fps, pin to screen, the magnifier, repeat last region~~ (0.14.0 and 0.15.0). Still open: a
+   certificate for the signed installer.
+3. ~~Video editor overlays and blur, speed, crop and silences~~ (0.14.0 and 0.15.0).
+4. ~~Scheduled meetings, the personal link and the keystroke display~~ (built for 0.15.0).
 5. **Smart redaction, Spotlight, callouts and beautify** for the screenshot editor.
 6. **Larger bets:** a share link (OneDrive or Google Drive), transcripts and summaries, a light theme and
    localisation.

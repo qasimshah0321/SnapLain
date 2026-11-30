@@ -46,6 +46,10 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Pin to screen**: **Pin** (main window, tray, the editor's Share menu, or a capture's pin button) keeps a screenshot
   floating on top of every window, at its real size, to compare or copy from. Drag to move it, scroll to zoom,
   Ctrl+scroll to see through it, double-click to edit, Esc or middle-click to close; right-click for copy, save and more
+- **Capture the same area again** (right-click **Capture**, or the tray): the last area captured or recorded, straight
+  away, for before/after shots. While choosing an area, **R** picks the same one as last time
+- **After a capture** (Settings): open the editor each time (as before), or skip it and **copy** the screenshot,
+  **just keep it**, or **pin** it on top. It's always kept in Recent captures, to edit later
 - Global capture shortcut, **Ctrl+Shift+X** by default, and recording shortcut, **Ctrl+Alt+R** (change them in Settings)
 
 **Screen recording**
@@ -60,6 +64,9 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   your voice stands out, as in call apps. It runs on the PC as you record and leaves a clean voice as it is
 - **Show clicks** (on by default): a ring spreads from each click, red for left and blue for right.
   **Highlight the pointer** puts a soft yellow circle behind it, so viewers can follow it
+- **Show keyboard shortcuts** (Settings › Screen recording): shortcuts such as **Ctrl + C** or **Alt + Tab** appear at the
+  bottom of the video, for tutorials. Only shortcuts and keys like Enter, Esc or F5 show: plain typing (passwords,
+  messages) never does
 - **Camera** (Settings › Screen recording › Camera): your laptop camera in a **bubble on the video**, with
   **rounded corners** or a **circle**, Small / Medium / Large, mirrored or not, and which camera if there are several.
   - The bubble appears when you press Record, so you can place it during the countdown. **Drag it** anywhere inside
@@ -90,6 +97,9 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   countdown). The video is saved to the
   screenshot folder as `SnapLain_yyyy-MM-dd_HH-mm-ss.mp4` and shows up in Recent captures
 - Areas larger than 4096 × 2304 (e.g. several monitors) are scaled down to fit the encoder
+- **Camera only** and **sound only** (right-click **Record**, or the tray): a video of just you, from the camera, with
+  its bubble on screen as a preview; or only the microphone and/or the computer's sound, saved as an `.m4a`. Both use
+  the same toolbar (Pause, Stop) and land in Recent captures
 
 **Video editor** (Recent captures › a recording's **Edit video** button)
 - **Text over the video**: **Add text** (T, or double-click the video where it should go), type it, drag it into
@@ -111,6 +121,13 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Cut out** a part in the middle: **Cut out** (X) marks a section from the playhead in red on the video track; drag
   its ends or the whole section to fit, and **Del** puts it back. Playback jumps over cuts, so you hear and see the
   video as it will be exported
+- **Speed up** (S) a slow part instead of cutting it (an install, a page loading): it plays **2×, 4× or 8×** as fast,
+  without sound, shown in blue on the video track. Any cut can be switched to a speed and back in the side panel
+- **Remove silences** cuts out every pause of 2 seconds or more, measured against the recording's own background
+  noise and keeping a moment either side so words aren't clipped. Each is an ordinary cut to drag or put back (Del),
+  and Undo takes them all back
+- **Crop and size** (Frame and size in the side panel): **Crop** (C) and drag on the video to keep only part of the
+  picture; choose **1080p**, **720p** or **480p** to export smaller. Both apply to the video and the GIF
 - Play/pause (Space), step a frame (← →, Shift for a second), undo/redo (Ctrl+Z / Ctrl+Y); edits are kept, so
   closing and reopening the editor carries on where you left off
 - **Export video** (Ctrl+E) writes a new `…_edited.mp4` next to the recording, which is never changed. The preview
@@ -143,6 +160,12 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   also end by themselves after 4 hours, with a warning 10 minutes before. Leaving a meeting with a waiting room
   offers to let people in without asking, since no one is left to let them in
 - A link that doesn't work (the meeting has ended or doesn't exist) says so in the window, with **Try again**
+- **Personal meeting link**: **Start my personal meeting** opens your own room, with the **same link every time**
+  (for an email signature or "call me"). Copy it, or get a new one, in Settings › Meetings; ending it for everyone
+  leaves the link working for next time
+- **Schedule a meeting…** makes a **calendar invitation** (`.ics`) for a day, time and length with your personal
+  link, opens it in your calendar app to send, and copies its text to paste in a chat. At the time, start your
+  personal meeting
 - **Join with a link…** joins a meeting someone sent you, inside SnapLain (the link from the clipboard is filled in)
 - Meetings run on **Daily (daily.co)** with your own account: sign up at dashboard.daily.co (free minutes each
   month, then Daily's per-minute price), copy the API key from **Developers**, and paste it in
@@ -235,7 +258,7 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/SnapLain-Setup-0.14.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.14.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.14.0.exe`. It installs for the current user without an admin prompt
+Download [`installer/SnapLain-Setup-0.15.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.15.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.15.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
 shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. SnapLain needs the
 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,

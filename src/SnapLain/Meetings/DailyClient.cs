@@ -24,15 +24,19 @@ public enum RoomAccess
 /// A meeting room: its name, the link people open to join, and how people get in. <see cref="OwnerToken"/> lets the
 /// host in as the meeting's owner (to let people in, mute, remove); it's kept in memory only, never saved or logged.
 /// </summary>
-public sealed record MeetingRoom(string Name, Uri Url, DateTimeOffset Expires, RoomAccess Access = RoomAccess.Open, string? OwnerToken = null)
+/// <param name="Personal">The user's own reusable room: it never expires and isn't deleted when the meeting ends.</param>
+public sealed record MeetingRoom(string Name, Uri Url, DateTimeOffset Expires, RoomAccess Access = RoomAccess.Open, string? OwnerToken = null,
+    bool Personal = false)
 {
-    public override string ToString() => $"MeetingRoom {{ Name = {Name}, Url = {Url}, Expires = {Expires}, Access = {Access} }}";
+    public override string ToString() => $"MeetingRoom {{ Name = {Name}, Url = {Url}, Expires = {Expires}, Access = {Access}, Personal = {Personal} }}";
 }
 
 /// <param name="refused">Daily answered and turned the request down (not a key, network or server problem).</param>
-public sealed class MeetingException(string message, Exception? inner = null, bool refused = false) : Exception(message, inner)
+/// <param name="status">Daily's HTTP status, when it answered.</param>
+public sealed class MeetingException(string message, Exception? inner = null, bool refused = false, int status = 0) : Exception(message, inner)
 {
     public bool Refused { get; } = refused;
+    public int Status { get; } = status;
 }
 
 /// <summary>
@@ -100,6 +104,55 @@ public static class DailyClient
         return new MeetingRoom(name, link, expires, access, token);
     }
 
+    /// <summary>How long the host's pass for a personal meeting lasts (the room itself never ends).</summary>
+    public static readonly TimeSpan PersonalPassLife = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// The user's personal meeting: the room named <paramref name="name"/> if it still exists at Daily, or a new one
+    /// that never expires. Who can get in follows <paramref name="askToJoin"/> each time. Returns the room with a host pass.
+    /// </summary>
+    public static async Task<MeetingRoom> OpenPersonalRoomAsync(string apiKey, string? name, bool askToJoin, CancellationToken cancel = default)
+    {
+        var access = askToJoin ? RoomAccess.AskToJoin : RoomAccess.Open;
+        RoomReply? room = null;
+        if (!string.IsNullOrEmpty(name))
+        {
+            try
+            {
+                room = await SendAsync<RoomReply>(Request(HttpMethod.Get, "rooms/" + Uri.EscapeDataString(name), apiKey), cancel);
+            }
+            catch (MeetingException ex) when (ex.Status == 404)
+            {
+                room = null; // removed at Daily (or by "New link"): make another
+            }
+        }
+        if (room is not null)
+        {
+            await SetAccessAsync(apiKey, room.Name!, access, cancel);
+        }
+        else
+        {
+            var body = new
+            {
+                name = "snaplain-me-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(),
+                privacy = Privacy(access),
+                properties = new
+                {
+                    enable_chat = true,
+                    enable_screenshare = true,
+                    enable_prejoin_ui = true,
+                    enable_people_ui = true,
+                    enable_knocking = access == RoomAccess.AskToJoin,
+                },
+            };
+            room = await SendAsync<RoomReply>(Request(HttpMethod.Post, "rooms", apiKey, body), cancel);
+        }
+        if (room?.Url is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var link) || !IsDailyLink(link) || room.Name is not { Length: > 0 } roomName)
+            throw new MeetingException("Daily didn't return a meeting link.");
+        string token = await CreateOwnerTokenAsync(apiKey, roomName, DateTimeOffset.UtcNow + PersonalPassLife, cancel);
+        return new MeetingRoom(roomName, link, DateTimeOffset.MaxValue, access, token, Personal: true);
+    }
+
     /// <summary>A meeting token for the host: joins as the room's owner, valid until the room ends.</summary>
     static async Task<string> CreateOwnerTokenAsync(string apiKey, string room, DateTimeOffset expires, CancellationToken cancel)
     {
@@ -157,10 +210,11 @@ public static class DailyClient
         {
             string text = await response.Content.ReadAsStringAsync(cancel);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new MeetingException("Daily didn't accept the API key. Copy it again from dashboard.daily.co › Developers.");
+                throw new MeetingException("Daily didn't accept the API key. Copy it again from dashboard.daily.co › Developers.",
+                    status: (int)response.StatusCode);
             if (!response.IsSuccessStatusCode)
                 throw new MeetingException($"Daily said: {ErrorText(text) ?? response.ReasonPhrase} ({(int)response.StatusCode}).",
-                    refused: (int)response.StatusCode is >= 400 and < 500);
+                    refused: (int)response.StatusCode is >= 400 and < 500, status: (int)response.StatusCode);
             if (string.IsNullOrWhiteSpace(text))
                 return default;
             try

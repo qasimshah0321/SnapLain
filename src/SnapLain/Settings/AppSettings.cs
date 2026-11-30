@@ -4,6 +4,19 @@ using System.Text.Json.Serialization;
 
 namespace SnapLain.Settings;
 
+/// <summary>What happens to a screenshot once it's taken. Every choice keeps it in Recent captures.</summary>
+public enum AfterCapture
+{
+    /// <summary>Open it in the editor (as always).</summary>
+    Edit,
+    /// <summary>Copy it to the clipboard, ready to paste.</summary>
+    Copy,
+    /// <summary>Only keep it in Recent captures.</summary>
+    Save,
+    /// <summary>Pin it on top of every window.</summary>
+    Pin,
+}
+
 /// <summary>User preferences, kept in %AppData%\SnapLain\settings.json.</summary>
 public sealed class AppSettings
 {
@@ -49,11 +62,18 @@ public sealed class AppSettings
     /// <summary>People with a meeting link ask to join, and the host lets them in (a waiting room).</summary>
     public bool MeetingsAskToJoin { get; set; } = true;
 
+    /// <summary>The user's personal meeting room at Daily (the same link every time), once made.</summary>
+    public string? PersonalRoomName { get; set; }
+    public string? PersonalRoomUrl { get; set; }
+
     /// <summary>The Daily API key for meetings, encrypted for this Windows user (see Meetings.MeetingKey).</summary>
     public string? MeetingKeyProtected { get; set; }
 
     /// <summary>A soft yellow circle behind the pointer in recordings.</summary>
     public bool CursorHighlight { get; set; }
+
+    /// <summary>Keyboard shortcuts show at the bottom of recordings (only shortcuts, never typing).</summary>
+    public bool ShowKeystrokes { get; set; }
 
     /// <summary>A ring spreads from each click in recordings (red for left, blue for right).</summary>
     public bool ClickRings { get; set; } = true;
@@ -80,6 +100,12 @@ public sealed class AppSettings
     /// <summary>Where the bubble was last left, 0–1 across the recording area (1, 1 is the bottom-right corner).</summary>
     public double CameraX { get; set; } = 1;
     public double CameraY { get; set; } = 1;
+
+    /// <summary>What happens to a screenshot once it's taken.</summary>
+    public AfterCapture AfterCapture { get; set; } = AfterCapture.Edit;
+
+    /// <summary>The last area captured or recorded, in screen pixels (X, Y, width, height), for "the same area again".</summary>
+    public int[]? LastCaptureArea { get; set; }
 
     /// <summary>Seconds a delayed capture waits, to open a menu or hover over something first.</summary>
     public int CaptureDelaySeconds { get; set; } = 3;

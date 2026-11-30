@@ -71,6 +71,19 @@
                         <Run Text="  ·  the key is kept encrypted on this PC and only sent to Daily." Foreground="{StaticResource FaintBrush}"/>
                     </TextBlock>
                     <TextBlock x:Name="MeetingStatus" Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="PersonalLinkRow" Margin="46,14,0,0">
+                        <TextBlock Text="Personal meeting link" FontWeight="SemiBold"/>
+                        <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6"
+                                   Text="The same link every time, for your email signature or &quot;call me&quot;. Open it from Meeting › Start my personal meeting."/>
+                        <DockPanel>
+                            <Button x:Name="PersonalLinkNew" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="New link"
+                                    Padding="10,6" Margin="8,0,0,0" Click="PersonalLinkNew_Click"
+                                    ToolTip="Retire this link (it stops working) and get a new one next time"/>
+                            <Button x:Name="PersonalLinkCopy" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Copy"
+                                    Padding="12,6" Margin="8,0,0,0" Click="PersonalLinkCopy_Click"/>
+                            <TextBox x:Name="PersonalLinkText" IsReadOnly="True" Padding="10,7" VerticalContentAlignment="Center"/>
+                        </DockPanel>
+                    </StackPanel>
                     <CheckBox x:Name="AskToJoinToggle" Style="{StaticResource ToggleSwitch}" Margin="46,12,0,0"
                               Checked="AskToJoin_Changed" Unchecked="AskToJoin_Changed">
                         <StackPanel>
@@ -80,6 +93,29 @@
                         </StackPanel>
                     </CheckBox>
                 </StackPanel>
+            </Border>
+
+            <!-- After capture: what happens to a screenshot -->
+            <Border Style="{StaticResource SettingsCard}">
+                <DockPanel>
+                    <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}"
+                            Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCapture}" Stroke="White" Width="17" Height="17"/>
+                    </Border>
+                    <Button x:Name="AfterCaptureButton" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Click="AfterCaptureButton_Click"
+                            Padding="10,5" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" VerticalAlignment="Center"
+                            ToolTip="What happens to a screenshot once it's taken">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="AfterCaptureText" Text="Open in the editor"/>
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="8,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="After a capture" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Open the editor each time, or skip it: copy, just keep, or pin the screenshot. It's always kept in Recent captures, to edit later."
+                                   Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,12,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- Delayed capture: how long it waits -->
@@ -226,6 +262,14 @@
                         <StackPanel>
                             <TextBlock Text="Highlight the pointer" FontWeight="SemiBold"/>
                             <TextBlock Text="A soft yellow circle behind it, so it's easy to follow" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="KeystrokesToggle" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0"
+                              Checked="RecordOption_Changed" Unchecked="RecordOption_Changed">
+                        <StackPanel>
+                            <TextBlock Text="Show keyboard shortcuts" FontWeight="SemiBold"/>
+                            <TextBlock Text="Shortcuts like Ctrl + C appear at the bottom of the video, for tutorials. Only shortcuts and keys like Enter or Esc: what you type (passwords, messages) never shows."
+                                       Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
                         </StackPanel>
                     </CheckBox>
                     <!-- Video: smoothness and quality, each a menu of choices. -->

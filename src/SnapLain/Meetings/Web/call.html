@@ -241,6 +241,10 @@
           else call.updateWaitingParticipant(m.id, { grantRequestedAccess: !!m.allow });
         } catch (_) { toast("Couldn't do that: only the host can let people in.", true); }
         break;
+      case "endAll":
+        // The host ends a personal meeting: everyone else leaves the call; the room stays for next time.
+        try { call.updateParticipants({ "*": { eject: true } }); } catch (_) { /* not the owner */ }
+        break;
       case "muteAll":
         try {
           call.updateParticipants({ "*": { setAudio: false } });

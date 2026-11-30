@@ -72,14 +72,16 @@ public static class CaptureService
                 await SettleAsync();
             }
             var shot = ScreenCapture.CaptureVirtualScreen();
-            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(), hint);
+            var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(), hint) { RepeatArea = LastAreaIn(shot) };
             if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
                 return null;
 
             var cropped = new CroppedBitmap(shot.Image, region);
             cropped.Freeze();
             var origin = shot.VirtualBounds;
-            return (cropped, new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height));
+            var area = new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height);
+            RememberArea(area);
+            return (cropped, area);
         }
         finally
         {
@@ -101,12 +103,13 @@ public static class CaptureService
             await SettleAsync();
             var shot = ScreenCapture.CaptureVirtualScreen();
             var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
-                "Drag over the part that scrolls, or click a window  ·  Esc to cancel");
+                "Drag over the part that scrolls, or click a window  ·  Esc to cancel") { RepeatArea = LastAreaIn(shot) };
             if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
                 return null;
 
             var origin = shot.VirtualBounds;
             var area = new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height);
+            RememberArea(area);
             return await ScrollingCapture.RunAsync(area);
         }
         finally
@@ -125,12 +128,69 @@ public static class CaptureService
         await SettleAsync();
         var shot = ScreenCapture.CaptureVirtualScreen();
         var overlay = new CaptureOverlay(shot, ScreenCapture.GetTopLevelWindows(),
-            "Drag the area to record, click a window, or press F for the full screen  ·  Esc to cancel", confirm: true);
+            "Drag the area to record, click a window, or press F for the full screen  ·  Esc to cancel", confirm: true)
+            { RepeatArea = LastAreaIn(shot) };
         if (overlay.ShowDialog() != true || overlay.Result is not Int32Rect region)
             return null;
         var origin = shot.VirtualBounds;
-        return new RecordingRequest(new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height),
+        var area = new Int32Rect(region.X + origin.X, region.Y + origin.Y, region.Width, region.Height);
+        RememberArea(area);
+        return new RecordingRequest(area,
             overlay.RecordMicrophone, overlay.RecordSystemSound, overlay.RecordCountdown, overlay.RecordCamera);
+    }
+
+    // ---- the same area again ----------------------------------------------------------------------
+
+    /// <summary>The last area captured or recorded, in screen pixels; null if there's none yet.</summary>
+    public static Int32Rect? LastArea =>
+        Settings.AppSettings.Current.LastCaptureArea is [int x, int y, int w, int h] && w > 1 && h > 1 ? new Int32Rect(x, y, w, h) : null;
+
+    static void RememberArea(Int32Rect area)
+    {
+        if (area.Width < 2 || area.Height < 2)
+            return;
+        Settings.AppSettings.Current.LastCaptureArea = [area.X, area.Y, area.Width, area.Height];
+        Settings.AppSettings.Current.Save();
+    }
+
+    /// <summary>The last area as pixels of <paramref name="shot"/>, cut to what's on the screens now; null if it's off them.</summary>
+    internal static Int32Rect? LastAreaIn(ScreenShot shot) => LastAreaIn(shot.VirtualBounds);
+
+    internal static Int32Rect? LastAreaIn(Int32Rect screens)
+    {
+        if (LastArea is not Int32Rect last)
+            return null;
+        var b = screens;
+        int x1 = Math.Max(last.X, b.X), y1 = Math.Max(last.Y, b.Y);
+        int x2 = Math.Min(last.X + last.Width, b.X + b.Width), y2 = Math.Min(last.Y + last.Height, b.Y + b.Height);
+        return x2 - x1 > 1 && y2 - y1 > 1 ? new Int32Rect(x1 - b.X, y1 - b.Y, x2 - x1, y2 - y1) : null;
+    }
+
+    /// <summary>
+    /// Captures the last area again straight away, without choosing (for before/after shots). Null when there's no
+    /// last area, or it's no longer on any screen (a monitor was unplugged).
+    /// </summary>
+    public static async Task<BitmapSource?> CaptureLastAreaAsync(Window? hide)
+    {
+        if (LastArea is null)
+            return null;
+        if (hide is not null)
+            HideForCapture(hide);
+        try
+        {
+            await SettleAsync();
+            var shot = ScreenCapture.CaptureVirtualScreen();
+            if (LastAreaIn(shot) is not Int32Rect region)
+                return null;
+            var cropped = new CroppedBitmap(shot.Image, region);
+            cropped.Freeze();
+            return cropped;
+        }
+        finally
+        {
+            if (hide is not null)
+                ShowAfterCapture(hide);
+        }
     }
 
     public static async Task<BitmapSource> CaptureFullscreenAsync(Window? hide)

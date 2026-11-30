@@ -104,6 +104,16 @@
                                 </Border>
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource GhostButton}" Click="SpeedUpHere_Click" Padding="9,5"
+                                ToolTip="Speed up a section from the playhead, for waiting on a load or an install: then drag its ends on the timeline (S)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconFast}" Width="14" Height="14" Margin="0,0,6,0"/>
+                                <TextBlock Text="Speed up"/>
+                                <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
+                                    <TextBlock Text="S" Foreground="{StaticResource FaintBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
                         <Button Style="{StaticResource GhostButton}" Click="TrimStartHere_Click" Padding="9,5"
                                 ToolTip="Cut everything before the playhead (I)">
                             <StackPanel Orientation="Horizontal">
@@ -179,6 +189,14 @@
                             <TextBlock x:Name="CaptionsButtonText" Text="Add captions" Margin="7,0,0,0"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="SilenceButton" Style="{StaticResource GhostButton}" Click="RemoveSilences_Click" Padding="8,7" Margin="0,8,0,0"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" HorizontalAlignment="Stretch"
+                            ToolTip="Cut out every pause of 2 seconds or more. Each one is a cut on the timeline: drag it, or press Del to put it back.">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCut}" Width="14" Height="14"/>
+                            <TextBlock x:Name="SilenceButtonText" Text="Remove silences" Margin="7,0,0,0"/>
+                        </StackPanel>
+                    </Button>
 
                     <!-- Shapes on the picture: pick one, then drag on the video. -->
                     <TextBlock Text="POINT AT OR HIDE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
@@ -214,13 +232,40 @@
                         </Button>
                     </UniformGrid>
 
+                    <!-- What part of the picture is exported, and at what size. -->
+                    <TextBlock Text="FRAME AND SIZE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="CropButton" Style="{StaticResource GhostButton}" Click="Crop_Click" Padding="8,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                ToolTip="Crop (C): drag on the video to keep only that part of the picture">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconCrop}" Width="14" Height="14"/>
+                                <TextBlock x:Name="CropButtonText" Text="Crop" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ExportSizeButton" Grid.Column="2" Style="{StaticResource GhostButton}" Click="ExportSize_Click" Padding="8,7"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" ToolTip="The size the video is exported at">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ExportSizeText" Text="Full size"/>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource IconChevronDown}" Width="9" Height="9" Margin="7,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <TextBlock x:Name="FrameText" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                               Typography.NumeralAlignment="Tabular"/>
+
                     <StackPanel x:Name="NoSelectionPanel" Margin="2,18,2,0">
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5" LineHeight="19"
                                    Text="Add text, then drag it on the video to place it, and drag its bar on the timeline to choose when it shows."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="To trim, drag the yellow handles at the ends of the video track, or press I and O at the playhead."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
-                                   Text="To take out a part in the middle, press Cut out (X), then drag the red section's ends on the timeline."/>
+                                   Text="To take out a part in the middle, press Cut out (X), then drag the red section's ends on the timeline. Speed up (S) keeps a slow part but plays it faster."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
                                    Text="To show something up close, press Zoom (Z), or Auto zoom to zoom in on every click made while recording."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,12,0,0" LineHeight="18"
@@ -230,14 +275,25 @@
                         <Border x:Name="CutPanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="12,10" CornerRadius="8"
                                 Background="{StaticResource Surface2Brush}">
                             <StackPanel>
-                                <TextBlock Text="CUT SELECTED" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock x:Name="CutLabel" Text="CUT SELECTED" Style="{StaticResource SectionLabel}"/>
                                 <TextBlock x:Name="CutText" Margin="0,6,0,0" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"/>
                                 <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
                                            Text="Drag its ends or the whole section on the timeline."/>
+                                <!-- Left out, or kept and played faster. -->
+                                <UniformGrid x:Name="CutSpeeds" Columns="4" Margin="-3,10,-3,0">
+                                    <Button Style="{StaticResource GhostButton}" Tag="0" Click="CutSpeed_Click" Margin="3,0" Padding="2,5"
+                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Content="Cut" ToolTip="Leave this section out"/>
+                                    <Button Style="{StaticResource GhostButton}" Tag="2" Click="CutSpeed_Click" Margin="3,0" Padding="2,5"
+                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Content="2×" ToolTip="Play it twice as fast (no sound)"/>
+                                    <Button Style="{StaticResource GhostButton}" Tag="4" Click="CutSpeed_Click" Margin="3,0" Padding="2,5"
+                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Content="4×" ToolTip="Play it four times as fast (no sound)"/>
+                                    <Button Style="{StaticResource GhostButton}" Tag="8" Click="CutSpeed_Click" Margin="3,0" Padding="2,5"
+                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Content="8×" ToolTip="Play it eight times as fast (no sound)"/>
+                                </UniformGrid>
                                 <Button Style="{StaticResource GhostButton}" Click="DeleteCut_Click" HorizontalAlignment="Left" Margin="-4,8,0,0" Padding="8,5"
-                                        ToolTip="Put this section back in the video (Del)">
+                                        ToolTip="Play this section as it was recorded (Del)">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Put it back"/>
+                                        <TextBlock x:Name="CutDeleteText" Text="Put it back"/>
                                         <Border Style="{StaticResource KeyCap}" BorderBrush="{StaticResource BorderBrush}">
                                             <TextBlock Text="Del" Foreground="{StaticResource FaintBrush}"/>
                                         </Border>
@@ -366,6 +422,9 @@
                         <!-- A selected shape's two points (an arrow's ends, a box's corners), dragged to reshape it. -->
                         <Ellipse x:Name="Handle1" Fill="White" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" Cursor="Cross"/>
                         <Ellipse x:Name="Handle2" Fill="White" Stroke="{StaticResource AccentBrush}" Visibility="Collapsed" Cursor="Cross"/>
+                        <!-- The crop: the picture outside it is dimmed; while cropping, its frame is dragged to move it. -->
+                        <Path x:Name="CropShade" Fill="#A0000000" Visibility="Collapsed" IsHitTestVisible="False"/>
+                        <Rectangle x:Name="CropFrame" Stroke="{StaticResource AccentBrush}" Fill="Transparent" Visibility="Collapsed" Cursor="SizeAll" IsHitTestVisible="False"/>
                     </Canvas>
                 </Grid>
             </Viewbox>

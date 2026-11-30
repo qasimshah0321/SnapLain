@@ -12,12 +12,14 @@ namespace SnapLain.VideoEditor;
 /// </summary>
 public static unsafe class VideoExporter
 {
-    /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up.</param>
+    /// <param name="parts">The parts of the recording to keep, in order (the trim less any cuts); they're joined up,
+    /// each at its own speed (a sped-up part keeps fewer frames and has no sound).</param>
     /// <param name="shapes">Arrows, boxes and highlights, drawn on the picture before it's zoomed.</param>
     /// <param name="blurs">Areas of the picture to blur, before it's zoomed (so the zoom can't show what's hidden).</param>
-    public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
+    /// <param name="frame">The part of the picture to keep and the size to write it at; null keeps it all, as it is.</param>
+    public static void Export(string source, string destination, IReadOnlyList<VideoPart> parts,
         IReadOnlyList<RenderedText> texts, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null,
-        IReadOnlyList<RenderedText>? shapes = null, IReadOnlyList<TextOverlay>? blurs = null)
+        IReadOnlyList<RenderedText>? shapes = null, IReadOnlyList<TextOverlay>? blurs = null, OutputFrame? frame = null)
     {
         if (parts.Count == 0)
             throw new ArgumentException("Nothing of the video is left to export.");
@@ -29,9 +31,10 @@ public static unsafe class VideoExporter
             {
                 // H.264 needs even sizes; an odd edge row or column is dropped.
                 int width = reader.Width & ~1, height = reader.Height & ~1;
-                using var writer = new Mp4Writer(temp, width, height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
+                var output = OutputFrame.Resolve(frame, width, height);
+                using var writer = new Mp4Writer(temp, output.Width, output.Height, reader.FramesPerSecond, reader.AudioRate, reader.AudioChannels);
                 var picture = new PictureEdits(shapes ?? Array.Empty<RenderedText>(), blurs ?? Array.Empty<TextOverlay>());
-                Copy(reader, writer, width, height, Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel, picture);
+                Copy(reader, writer, width, height, output, Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel, picture);
                 writer.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -43,31 +46,42 @@ public static unsafe class VideoExporter
         }
     }
 
-    /// <summary>A kept part in ticks of the recording, and where it starts in the edited video.</summary>
-    internal readonly record struct Part(long Start, long End, long OutputStart)
+    /// <summary>A kept part in ticks of the recording, where it starts in the edited video, and how fast it plays.</summary>
+    internal readonly record struct Part(long Start, long End, long OutputStart, double Speed = 1)
     {
-        public static List<Part> Plan(IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+        public static List<Part> Plan(IReadOnlyList<VideoPart> parts)
         {
             var plan = new List<Part>();
             long output = 0;
-            foreach (var (start, end) in parts)
+            foreach (var part in parts)
             {
-                plan.Add(new Part(start.Ticks, end.Ticks, output));
-                output += end.Ticks - start.Ticks;
+                double speed = Math.Max(1, part.Speed);
+                plan.Add(new Part(part.Start.Ticks, part.End.Ticks, output, speed));
+                output += (long)((part.End.Ticks - part.Start.Ticks) / speed);
             }
             return plan;
         }
 
         public bool Overlaps(long time, long end) => end > Start && time < End;
+
+        /// <summary>Where <paramref name="time"/> (in the recording, inside this part) lands in the edited video.</summary>
+        public long ToOutput(long time) => OutputStart + (long)((time - Start) / Speed);
+
+        public long OutputEnd => ToOutput(End);
     }
 
-    static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, List<Part> parts,
+    static void Copy(VideoReader reader, Mp4Writer writer, int width, int height, FrameLayout output, List<Part> parts,
         IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel,
         PictureEdits picture)
     {
         uint[] scratch = Array.Empty<uint>();
-        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
+        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputEnd);
+        // The shortest gap between written frames: a sped-up part drops frames rather than crowding them in.
+        long frameGap = TimeSpan.TicksPerSecond / reader.FramesPerSecond;
+        long nextFrame = long.MinValue;
         var frame = Marshal.AllocHGlobal(width * height * 4);
+        var shaped = output.IsWhole(width, height) ? IntPtr.Zero : Marshal.AllocHGlobal(output.Width * output.Height * 4);
+        var (xs, ys) = output.Spans();
         try
         {
             short[] audio = Array.Empty<short>();
@@ -89,20 +103,29 @@ public static unsafe class VideoExporter
                         continue;
                     if (sample.IsVideo)
                     {
+                        long time = Math.Max(sample.Time, part.Start);
+                        long outputTime = part.ToOutput(time);
+                        long duration = Math.Max(1, part.ToOutput(Math.Min(sampleEnd, part.End)) - outputTime);
+                        if (part.Speed > 1)
+                        {
+                            if (outputTime < nextFrame)
+                                continue; // sped up: this frame falls between the ones kept
+                            duration = Math.Max(duration, frameGap);
+                        }
                         if (!decoded)
                         {
                             CopyFrame(sample, reader, (uint*)frame, width, height);
                             picture.Apply((uint*)frame, width, height, TimeSpan.FromTicks(sample.Time));
                             ZoomView.At(zooms, TimeSpan.FromTicks(sample.Time), width, height).Apply((uint*)frame, width, height, ref scratch);
                             BlendTexts((uint*)frame, width, height, texts, TimeSpan.FromTicks(sample.Time));
+                            if (shaped != IntPtr.Zero)
+                                OutputFrame.Shape((uint*)frame, width, height, (uint*)shaped, output.Width, output.Height, xs, ys);
                             decoded = true;
                         }
-                        long time = Math.Max(sample.Time, part.Start);
-                        long duration = Math.Max(1, Math.Min(sampleEnd, part.End) - time);
-                        long output = part.OutputStart + time - part.Start;
-                        writer.WriteFrame(frame, output, duration);
+                        writer.WriteFrame(shaped != IntPtr.Zero ? shaped : frame, outputTime, duration);
+                        nextFrame = outputTime + frameGap - frameGap / 4;
 
-                        double done = (double)output / total;
+                        double done = (double)outputTime / total;
                         if (done - reported >= 0.01)
                             progress?.Report(reported = done);
                     }
@@ -114,14 +137,19 @@ public static unsafe class VideoExporter
                         int skip = sample.Time < part.Start ? (int)Math.Min(frames, (part.Start - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : 0;
                         int keep = sampleEnd > part.End ? (int)Math.Max(0, (part.End - sample.Time) * reader.AudioRate / TimeSpan.TicksPerSecond) : frames;
                         keep = Math.Min(keep, frames) - skip;
+                        if (part.Speed > 1)
+                            keep = (int)(keep / part.Speed); // sped up: silence for the shorter time, rather than squeaky sound
                         if (keep <= 0)
                             continue;
                         int count = keep * channels;
                         if (audio.Length < count)
                             audio = new short[count];
-                        fixed (short* target = audio)
-                            Buffer.MemoryCopy((short*)sample.Data + skip * channels, target, count * 2L, count * 2L);
-                        long time = part.OutputStart + sample.Time + skip * ticksPerFrame - part.Start;
+                        if (part.Speed > 1)
+                            Array.Clear(audio, 0, count);
+                        else
+                            fixed (short* target = audio)
+                                Buffer.MemoryCopy((short*)sample.Data + skip * channels, target, count * 2L, count * 2L);
+                        long time = part.ToOutput(sample.Time + skip * ticksPerFrame);
                         writer.WriteAudio(audio, count, Math.Max(0, time), (long)keep * TimeSpan.TicksPerSecond / reader.AudioRate);
                     }
                 }
@@ -131,6 +159,8 @@ public static unsafe class VideoExporter
         finally
         {
             Marshal.FreeHGlobal(frame);
+            if (shaped != IntPtr.Zero)
+                Marshal.FreeHGlobal(shaped);
         }
     }
 

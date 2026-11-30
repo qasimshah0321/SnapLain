@@ -33,6 +33,8 @@ public sealed class VideoTimeline : FrameworkElement
     static readonly Brush LaneBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)));
     static readonly Brush ClickBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF)));
     static readonly Pen CutEdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), 1.5));
+    static readonly Brush FastBrush = Frozen(new SolidColorBrush(Color.FromArgb(0xB0, 0x0E, 0xA5, 0xE9)));
+    static readonly Pen FastEdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)), 1.5));
 
     enum Drag { None, Scrub, TrimStart, TrimEnd, Move, ResizeStart, ResizeEnd, CutMove, CutStart, CutEnd, ZoomMove, ZoomStart, ZoomEnd }
 
@@ -173,15 +175,16 @@ public sealed class VideoTimeline : FrameworkElement
         if (Edit.KeptParts(Duration).FirstOrDefault() is var (partStart, partEnd) && X(partEnd) - X(partStart) > videoLabel.Width + 24)
             dc.DrawText(videoLabel, new Point(X(partStart) + 12, TrackTop + (TrackHeight - videoLabel.Height) / 2));
 
-        // Cut-out sections over the track.
-        foreach (var cut in Edit.Cuts)
+        // Cut-out (hatched red) and sped-up (blue) sections over the track; sped-up ones underneath, as a cut wins.
+        foreach (var cut in Edit.Cuts.OrderBy(c => c.IsSpedUp ? 0 : 1))
         {
             var block = CutRect(cut);
             bool selected = cut == SelectedCut;
-            dc.DrawRectangle(CutOutBrush, selected ? new Pen(Brushes.White, 1.5) : null, block);
-            dc.DrawLine(CutEdgePen, block.TopLeft, block.BottomLeft);
-            dc.DrawLine(CutEdgePen, block.TopRight, block.BottomRight);
-            var name = Label("Cut", 11, Brushes.White, dip);
+            var edge = cut.IsSpedUp ? FastEdgePen : CutEdgePen;
+            dc.DrawRectangle(cut.IsSpedUp ? FastBrush : CutOutBrush, selected ? new Pen(Brushes.White, 1.5) : null, block);
+            dc.DrawLine(edge, block.TopLeft, block.BottomLeft);
+            dc.DrawLine(edge, block.TopRight, block.BottomRight);
+            var name = Label(cut.IsSpedUp ? $"{cut.Speed:0}×" : "Cut", 11, Brushes.White, dip);
             if (block.Width > name.Width + 10)
                 dc.DrawText(name, new Point(block.X + (block.Width - name.Width) / 2, block.Y + (block.Height - name.Height) / 2));
         }

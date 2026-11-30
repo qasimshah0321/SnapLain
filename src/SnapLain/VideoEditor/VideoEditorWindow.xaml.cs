@@ -170,6 +170,7 @@ public partial class VideoEditorWindow : Window
             SeekTo(afterCut);
         if (_position >= TrimEnd - TimeSpan.FromMilliseconds(50))
             SeekTo(_edit.TrimStart);
+        ShowPlaySpeed();
         Player.Play();
         Player.Position = _position; // MediaElement forgets a position set while paused once it plays
         _playing = true;
@@ -187,6 +188,17 @@ public partial class VideoEditorWindow : Window
         _position = Player.Position;
         ShowPlayState();
         ShowPosition();
+    }
+
+    /// <summary>Plays a sped-up section faster, as it will be in the export (the sound goes quiet there too).</summary>
+    void ShowPlaySpeed()
+    {
+        double speed = _edit.SpeedAt(_position);
+        if (Player.SpeedRatio != speed)
+            Player.SpeedRatio = speed;
+        bool muted = speed > 1;
+        if (Player.IsMuted != muted)
+            Player.IsMuted = muted;
     }
 
     void ShowPlayState()
@@ -210,6 +222,7 @@ public partial class VideoEditorWindow : Window
             SeekTo(TrimEnd);
             return;
         }
+        ShowPlaySpeed();
         ShowPosition();
     }
 
@@ -247,6 +260,7 @@ public partial class VideoEditorWindow : Window
         ShowOverlays();
         UpdateHistoryButtons();
         ShowCaptionsButton();
+        ShowFrame();
     }
 
     /// <summary>
@@ -381,6 +395,13 @@ public partial class VideoEditorWindow : Window
             e.Handled = true;
             return;
         }
+        if (_cropping)
+        {
+            StartCropDrag(ClampToPicture(e.GetPosition(OverlayLayer)));
+            OverlayLayer.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         var hit = (e.OriginalSource as DependencyObject)?.FindAncestor<OverlayTextElement>();
         if (hit is null && e.OriginalSource == ZoomFrame && _selectedZoom is not null)
         {
@@ -415,6 +436,11 @@ public partial class VideoEditorWindow : Window
 
     void Overlay_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_cropDragFrom is not null)
+        {
+            DragCrop(ClampToPicture(e.GetPosition(OverlayLayer)));
+            return;
+        }
         if ((_drawing || _handleDrag != 0) && _selected is { IsShape: true } shape && _elements.TryGetValue(shape, out var shaped))
         {
             var p = ClampToPicture(e.GetPosition(ShapeLayer));
@@ -487,6 +513,8 @@ public partial class VideoEditorWindow : Window
     {
         if (_drawing)
             FinishShape();
+        if (_cropDragFrom is not null)
+            FinishCropDrag();
         _handleDrag = 0;
         _dragFrom = null;
         _zoomDragFrom = null;
@@ -817,38 +845,61 @@ public partial class VideoEditorWindow : Window
     void ShowTrim()
     {
         bool trimmed = _edit.TrimStart > TimeSpan.Zero || TrimEnd < _duration;
-        int cuts = _edit.Cuts.Count;
+        int cuts = _edit.Cuts.Count(c => !c.IsSpedUp), fast = _edit.Cuts.Count(c => c.IsSpedUp);
         string kept = VideoTimeline.FormatTime(_edit.KeptLength(_duration));
-        TrimText.Text = cuts > 0
-            ? $"{cuts} cut{(cuts == 1 ? "" : "s")}  ·  the video is {kept} long"
+        var sections = new List<string>(2);
+        if (cuts > 0) sections.Add($"{cuts} cut{(cuts == 1 ? "" : "s")}");
+        if (fast > 0) sections.Add($"{fast} sped up");
+        TrimText.Text = sections.Count > 0
+            ? $"{string.Join(", ", sections)}  ·  the video is {kept} long"
             : trimmed
                 ? $"Keeps {VideoTimeline.FormatTime(_edit.TrimStart)} – {VideoTimeline.FormatTime(TrimEnd)}  ({kept})"
                 : "Whole recording";
-        ResetTrimButton.IsEnabled = trimmed || cuts > 0;
+        ResetTrimButton.IsEnabled = trimmed || sections.Count > 0;
         ShowCut();
     }
 
-    // ---- cutting out a section ------------------------------------------------------------------
+    // ---- cutting out a section, or speeding it up ------------------------------------------------
 
     static readonly TimeSpan NewCutLength = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan NewSpeedUpLength = TimeSpan.FromSeconds(6);
+    const double NewSpeed = 4;
 
     void CutHere_Click(object sender, RoutedEventArgs e) => CutHere();
+    void SpeedUpHere_Click(object sender, RoutedEventArgs e) => CutHere(NewSpeed);
 
-    /// <summary>Cuts out a short section from the playhead, selected so its ends can be dragged to fit.</summary>
-    void CutHere()
+    /// <summary>
+    /// Cuts out a short section from the playhead (or, with a <paramref name="speed"/>, speeds one up), selected so
+    /// its ends can be dragged to fit.
+    /// </summary>
+    void CutHere(double speed = 0)
     {
         if (_duration <= TimeSpan.Zero)
             return;
         Pause();
+        var length = speed > 1 ? NewSpeedUpLength : NewCutLength;
         var start = _position;
-        var end = start + NewCutLength > _duration ? _duration : start + NewCutLength;
+        var end = start + length > _duration ? _duration : start + length;
         if (end - start < CutRange.MinimumLength)
-            start = end - NewCutLength < TimeSpan.Zero ? TimeSpan.Zero : end - NewCutLength;
+            start = end - length < TimeSpan.Zero ? TimeSpan.Zero : end - length;
         Checkpoint($"cut-{Guid.NewGuid()}");
-        var cut = new CutRange { Start = start, End = end };
+        var cut = new CutRange { Start = start, End = end, Speed = speed };
         _edit.Cuts.Add(cut);
         Select(null);
         Timeline.SelectedCut = cut;
+        Timeline.InvalidateVisual();
+        OnTimelineEdited();
+    }
+
+    /// <summary>The selected section is left out (0) or played faster (2, 4, 8).</summary>
+    void CutSpeed_Click(object sender, RoutedEventArgs e)
+    {
+        if (Timeline.SelectedCut is not CutRange cut || sender is not FrameworkElement { Tag: string tag }
+            || !double.TryParse(tag, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double speed)
+            || cut.Speed == speed)
+            return;
+        Checkpoint($"cut-speed-{cut.Id}");
+        cut.Speed = speed;
         Timeline.InvalidateVisual();
         OnTimelineEdited();
     }
@@ -866,7 +917,7 @@ public partial class VideoEditorWindow : Window
         OnTimelineEdited();
     }
 
-    /// <summary>The selected cut's times in the side panel, or nothing when no cut is selected.</summary>
+    /// <summary>The selected section's times in the side panel, or nothing when no section is selected.</summary>
     void ShowCut()
     {
         if (Timeline.SelectedCut is not CutRange cut || !_edit.Cuts.Contains(cut))
@@ -875,7 +926,26 @@ public partial class VideoEditorWindow : Window
             return;
         }
         CutPanel.Visibility = Visibility.Visible;
-        CutText.Text = $"{VideoTimeline.FormatTime(cut.Start)} – {VideoTimeline.FormatTime(cut.End)}  ({VideoTimeline.FormatTime(cut.End - cut.Start)}) is left out.";
+        string times = $"{VideoTimeline.FormatTime(cut.Start)} – {VideoTimeline.FormatTime(cut.End)}  ({VideoTimeline.FormatTime(cut.End - cut.Start)})";
+        if (cut.IsSpedUp)
+        {
+            CutLabel.Text = "SPED UP SECTION";
+            CutText.Text = $"{times} plays {cut.Speed:0}× as fast, in {VideoTimeline.FormatTime((cut.End - cut.Start) / cut.Speed)}, with no sound.";
+            CutDeleteText.Text = "Normal speed";
+        }
+        else
+        {
+            CutLabel.Text = "CUT SELECTED";
+            CutText.Text = $"{times} is left out.";
+            CutDeleteText.Text = "Put it back";
+        }
+        foreach (var button in CutSpeeds.Children.OfType<Button>())
+        {
+            bool on = double.TryParse((string)button.Tag, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double s)
+                && (s == cut.Speed || s == 0 && !cut.IsSpedUp);
+            button.BorderBrush = (Brush)FindResource(on ? "AccentBrush" : "BorderBrush");
+            button.Background = on ? (Brush)FindResource("AccentSoftBrush") : Brushes.Transparent;
+        }
     }
 
     void TrimStartHere_Click(object sender, RoutedEventArgs e) => TrimStartHere();
@@ -1040,7 +1110,7 @@ public partial class VideoEditorWindow : Window
     /// </summary>
     void ShowZoom()
     {
-        bool editing = _selectedZoom is not null && !_playing;
+        bool editing = _selectedZoom is not null && !_playing || _cropping; // a crop is chosen on the whole picture
         var view = editing ? ZoomView.Whole : ZoomView.At(_edit.Zooms, _position, Stage.Width, Stage.Height);
         PlayerHost.RenderTransform = view.IsWhole ? Transform.Identity
             : new MatrixTransform(view.Scale, 0, 0, view.Scale, -view.X * view.Scale, -view.Y * view.Scale);
@@ -1063,6 +1133,169 @@ public partial class VideoEditorWindow : Window
         Canvas.SetTop(ZoomFrame, box.Y);
         ZoomShade.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, Stage.Width, Stage.Height)), new RectangleGeometry(box));
         ZoomFrame.Visibility = ZoomShade.Visibility = Visibility.Visible;
+    }
+
+    // ---- crop and export size -------------------------------------------------------------------------
+
+    bool _cropping;
+    Point? _cropDragFrom;
+    bool _cropMoving;
+    CropArea? _cropBefore;
+
+    /// <summary>The smallest crop that's kept; a smaller drag leaves the crop as it was.</summary>
+    const int MinimumCrop = 16;
+
+    void Crop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cropping)
+            EndCrop();
+        else
+            StartCrop();
+    }
+
+    /// <summary>Crop mode: the whole picture shows, and a drag on it chooses the part to keep.</summary>
+    void StartCrop()
+    {
+        if (_duration <= TimeSpan.Zero || _cropping)
+            return;
+        Pause();
+        PickTool(null);
+        Select(null);
+        _cropping = true;
+        OverlayLayer.Cursor = Cursors.Cross;
+        ShowZoom();
+        ShowFrame();
+    }
+
+    void EndCrop()
+    {
+        if (!_cropping)
+            return;
+        _cropping = false;
+        _cropDragFrom = null;
+        OverlayLayer.Cursor = null;
+        ShowZoom();
+        ShowFrame();
+    }
+
+    Rect CropRect(CropArea crop) => new(crop.X, crop.Y, crop.Width, crop.Height);
+
+    void StartCropDrag(Point p)
+    {
+        _cropDragFrom = p;
+        _cropBefore = _edit.Crop;
+        // Inside the crop moves it; anywhere else draws a new one.
+        _cropMoving = _edit.Crop is { } crop && CropRect(crop).Contains(p);
+    }
+
+    void DragCrop(Point p)
+    {
+        if (_cropDragFrom is not Point from || (p - from).Length < 3 && _edit.Crop == _cropBefore)
+            return;
+        if (_edit.Crop == _cropBefore)
+            Checkpoint($"crop-{Guid.NewGuid()}");
+        double w = Stage.Width, h = Stage.Height;
+        if (_cropMoving && _cropBefore is { } before)
+        {
+            double x = Math.Clamp(before.X + p.X - from.X, 0, w - before.Width), y = Math.Clamp(before.Y + p.Y - from.Y, 0, h - before.Height);
+            _edit.Crop = before with { X = (int)Math.Round(x), Y = (int)Math.Round(y) };
+        }
+        else
+        {
+            var r = new Rect(from, p);
+            _edit.Crop = new CropArea((int)Math.Round(r.X), (int)Math.Round(r.Y), Math.Max(1, (int)Math.Round(r.Width)), Math.Max(1, (int)Math.Round(r.Height)));
+        }
+        ShowFrame();
+    }
+
+    void FinishCropDrag()
+    {
+        _cropDragFrom = null;
+        if (_edit.Crop is { } crop && (crop.Width < MinimumCrop || crop.Height < MinimumCrop))
+            _edit.Crop = _cropBefore; // too small to mean it: a click, or a slip
+        // The whole picture isn't a crop.
+        if (_edit.Crop is { X: <= 0, Y: <= 0 } all && all.Width >= (int)Stage.Width && all.Height >= (int)Stage.Height)
+            _edit.Crop = null;
+        ShowFrame();
+        ScheduleSave();
+    }
+
+    void ExportSize_Click(object sender, RoutedEventArgs e)
+    {
+        var layout = OutputFrame.Resolve(_edit.Crop is null ? null : new OutputFrame(_edit.Crop), (int)Stage.Width & ~1, (int)Stage.Height & ~1);
+        var menu = new ContextMenu { PlacementTarget = ExportSizeButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void Add(string header, int? height)
+        {
+            var item = new MenuItem { Header = header, IsChecked = _edit.ExportHeight == height };
+            item.Click += (_, _) =>
+            {
+                Checkpoint($"export-size-{Guid.NewGuid()}");
+                _edit.ExportHeight = height;
+                ShowFrame();
+                ScheduleSave();
+            };
+            menu.Items.Add(item);
+        }
+        Add($"Full size ({layout.Width} × {layout.Height})", null);
+        // Only sizes smaller than the picture: a video is never blown up.
+        foreach (int height in OutputFrame.Heights.Where(h => h < layout.Height))
+            Add($"{height}p ({Math.Max(2, (int)Math.Round((double)layout.Width * height / layout.Height)) & ~1} × {height})", height);
+        if (_edit.Crop is not null)
+        {
+            menu.Items.Add(new Separator());
+            var uncrop = new MenuItem { Header = "Remove the crop" };
+            uncrop.Click += (_, _) =>
+            {
+                Checkpoint($"uncrop-{Guid.NewGuid()}");
+                _edit.Crop = null;
+                ShowFrame();
+                ScheduleSave();
+            };
+            menu.Items.Add(uncrop);
+        }
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The crop on the video (dimmed outside it) and the size the export comes out at.</summary>
+    void ShowFrame()
+    {
+        double w = Stage.Width, h = Stage.Height;
+        var crop = _edit.Crop is { } c ? Rect.Intersect(CropRect(c), new Rect(0, 0, w, h)) : (Rect?)null;
+        if (crop is Rect box && !box.IsEmpty)
+        {
+            CropShade.Data = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, w, h)), new RectangleGeometry(box));
+            CropShade.Fill = new SolidColorBrush(Color.FromArgb(_cropping ? (byte)0xA0 : (byte)0x70, 0, 0, 0));
+            CropShade.Visibility = Visibility.Visible;
+            double scale = OverlayLayer.TranslatePoint(new Point(100, 0), this).X - OverlayLayer.TranslatePoint(new Point(0, 0), this).X;
+            scale = scale > 0 ? scale / 100 : 1;
+            CropFrame.StrokeThickness = 2 / scale;
+            CropFrame.StrokeDashArray = new DoubleCollection { 4, 3 };
+            CropFrame.Width = box.Width;
+            CropFrame.Height = box.Height;
+            Canvas.SetLeft(CropFrame, box.X);
+            Canvas.SetTop(CropFrame, box.Y);
+            CropFrame.Visibility = _cropping ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            CropShade.Visibility = CropFrame.Visibility = Visibility.Collapsed;
+        }
+
+        CropButtonText.Text = _cropping ? "Done" : _edit.Crop is null ? "Crop" : "Change crop";
+        CropButton.BorderBrush = (Brush)FindResource(_cropping ? "AccentBrush" : "BorderBrush");
+        CropButton.Background = _cropping ? (Brush)FindResource("AccentSoftBrush") : Brushes.Transparent;
+        // A height the (cropped) picture is already under doesn't shrink anything: that's still full size.
+        var cropped = OutputFrame.Resolve(_edit.Crop is null ? null : new OutputFrame(_edit.Crop), (int)w & ~1, (int)h & ~1);
+        ExportSizeText.Text = _edit.ExportHeight is int height && height < cropped.Height ? $"{height}p" : "Full size";
+        if (_cropping)
+        {
+            FrameText.Text = "Drag on the video around the part to keep; drag inside the frame to move it. Enter when done.";
+            return;
+        }
+        var layout = OutputFrame.Resolve(_edit.Frame, (int)w & ~1, (int)h & ~1);
+        FrameText.Text = _edit.Frame is null
+            ? $"Exports at {layout.Width} × {layout.Height}, as recorded."
+            : $"Exports at {layout.Width} × {layout.Height}{(_edit.Crop is null ? "" : ", cropped")}.";
     }
 
     // ---- undo and saving ------------------------------------------------------------------------------
@@ -1177,9 +1410,9 @@ public partial class VideoEditorWindow : Window
             Directory.CreateDirectory(CaptureLibrary.Folder);
             var token = _export.Token;
             if (gifWidth is int width)
-                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token, zooms, shapes, blurs), token);
+                await Task.Run(() => GifExporter.Export(_path, destination, parts, texts, width, progress, token, zooms, shapes, blurs, copy.Frame), token);
             else
-                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token, zooms, shapes, blurs), token);
+                await Task.Run(() => VideoExporter.Export(_path, destination, parts, texts, progress, token, zooms, shapes, blurs, copy.Frame), token);
             _exported = destination;
             string size = gif ? $"  ·  {new FileInfo(destination).Length / 1024.0 / 1024.0:0.0} MB" : "";
             string subtitles = !gif && WriteSubtitles(destination, parts) ? "  ·  subtitles saved as .srt" : "";
@@ -1204,7 +1437,7 @@ public partial class VideoEditorWindow : Window
 
     /// <param name="offerFile">False for a message that isn't about an exported file (no Play or Show in folder).</param>
     /// <summary>Saves the captions beside an exported video, for players and sites that show subtitles.</summary>
-    bool WriteSubtitles(string video, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts)
+    bool WriteSubtitles(string video, IReadOnlyList<VideoPart> parts)
     {
         var captions = _edit.Texts.Where(t => t.Caption && !string.IsNullOrWhiteSpace(t.Text)).ToList();
         if (captions.Count == 0)
@@ -1287,8 +1520,69 @@ public partial class VideoEditorWindow : Window
         }
     }
 
-    void ShowCaptionsButton() =>
+    void ShowCaptionsButton()
+    {
         CaptionsButtonText.Text = _edit.Texts.Any(t => t.Caption) ? "Make captions again" : "Add captions";
+        SilenceButtonText.Text = _edit.Cuts.Any(c => c.Silence) ? "Find silences again" : "Remove silences";
+    }
+
+    // ---- removing silences ------------------------------------------------------------------------
+
+    async void RemoveSilences_Click(object sender, RoutedEventArgs e) => await RemoveSilencesAsync();
+
+    /// <summary>
+    /// Cuts out every long pause in the sound, as ordinary cuts on the timeline (replacing the ones made by this
+    /// before; cuts made by hand stay). Each can be dragged or put back, and Undo takes them all back.
+    /// </summary>
+    async Task RemoveSilencesAsync()
+    {
+        if (_export is not null || _duration <= TimeSpan.Zero)
+            return;
+        Pause();
+        _export = new CancellationTokenSource();
+        ShowExportBar(exporting: true, "Listening for pauses…");
+        ExportButton.IsEnabled = GifButton.IsEnabled = CaptionsButton.IsEnabled = SilenceButton.IsEnabled = false;
+        var progress = new Progress<double>(p =>
+        {
+            ExportProgress.Value = p;
+            ExportText.Text = $"Listening for pauses…  {p:P0}";
+        });
+        try
+        {
+            var token = _export.Token;
+            var silences = await Task.Run(() => Silence.Find(_path, progress, token), token);
+            Checkpoint($"silences-{Guid.NewGuid()}");
+            _edit.Cuts.RemoveAll(c => c.Silence);
+            var before = _edit.KeptLength(_duration);
+            foreach (var (start, end) in silences)
+                if (end - start >= CutRange.MinimumLength)
+                    _edit.Cuts.Add(new CutRange { Start = start, End = end > _duration ? _duration : end, Silence = true });
+            Timeline.SelectedCut = null;
+            Timeline.InvalidateVisual();
+            OnTimelineEdited();
+            ShowCaptionsButton();
+            int count = _edit.Cuts.Count(c => c.Silence);
+            var saved = before - _edit.KeptLength(_duration);
+            ShowExportBar(exporting: false, count == 0
+                ? "No long pauses found: nothing was cut."
+                : $"Cut {count} pause{(count == 1 ? "" : "s")}: the video is {VideoTimeline.FormatTime(saved)} shorter. Press Space to watch; Del on a cut puts it back.",
+                offerFile: false);
+        }
+        catch (OperationCanceledException)
+        {
+            ExportBar.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex) when (ex is COMException or IOException or InvalidDataException or InvalidOperationException)
+        {
+            ShowExportBar(exporting: false, ex.Message, failed: true, offerFile: false);
+        }
+        finally
+        {
+            _export.Dispose();
+            _export = null;
+            ExportButton.IsEnabled = GifButton.IsEnabled = CaptionsButton.IsEnabled = SilenceButton.IsEnabled = true;
+        }
+    }
 
     void ShowExportBar(bool exporting, string text, bool failed = false, bool offerFile = true)
     {
@@ -1332,6 +1626,12 @@ public partial class VideoEditorWindow : Window
     void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
+        if (_cropping && Keyboard.FocusedElement is not TextBox && e.Key is Key.Enter or Key.Escape or Key.C)
+        {
+            EndCrop();
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.FocusedElement is TextBox box)
         {
             // Typing goes to the box; Esc leaves it.
@@ -1367,6 +1667,8 @@ public partial class VideoEditorWindow : Window
             case Key.I when modifiers == ModifierKeys.None: TrimStartHere(); break;
             case Key.O when modifiers == ModifierKeys.None: TrimEndHere(); break;
             case Key.X when modifiers == ModifierKeys.None: CutHere(); break;
+            case Key.S when modifiers == ModifierKeys.None: CutHere(NewSpeed); break;
+            case Key.C when modifiers == ModifierKeys.None: StartCrop(); break;
             case Key.Z when modifiers == ModifierKeys.None: AddZoom(); break;
             case Key.A when modifiers == ModifierKeys.None: PickTool(OverlayKind.Arrow); break;
             case Key.R when modifiers == ModifierKeys.None: PickTool(OverlayKind.Box); break;

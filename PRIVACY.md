@@ -21,7 +21,9 @@ SnapLain works with the following only on your device. None of it is sent to us 
 | --- | --- | --- |
 | Screenshots, screen recordings and exported GIFs/PDFs | The captures you make | Your Pictures folder (`SnapLain Screenshots`), or a folder you choose |
 | Your settings (shortcuts, save folder, recording options) | To remember your preferences | `%AppData%\SnapLain` in your user profile. The Store version keeps this in the app's private storage |
-| Video edit details (trims and cuts you make) | So you can come back to an edit | `%AppData%\SnapLain\VideoEdits` |
+| Video edit details (trims, cuts, speed-ups and crop) | So you can come back to an edit | `%AppData%\SnapLain\VideoEdits` |
+| The last area you captured or recorded | For *Capture the same area again* | In your settings |
+| Meeting invitations you make | To open in your calendar app | `%LocalAppData%\SnapLain\Invitations` |
 | Clipboard | When you copy a capture or recognised text, or paste an image into the editor | The Windows clipboard, only when you use Copy or Paste |
 
 ## Permissions SnapLain uses
@@ -30,7 +32,10 @@ SnapLain works with the following only on your device. None of it is sent to us 
 - **Microphone:** only during a screen recording you start, if Microphone is switched on for it. The sound is saved
   in the video file on your PC. While the Settings page is open, a level meter shows the input volume; that sound is
   measured but never saved or sent.
-- **Camera:** only if you switch on Camera for screen recordings. The camera opens when a recording starts, appears
+- **Keyboard:** only during a screen recording, and only if *Show keyboard shortcuts* is on. SnapLain notes which
+  keys are pressed to draw shortcuts such as Ctrl + C into the video. Plain typing (letters, numbers, punctuation,
+  with or without Shift) is ignored, and no key is saved or sent anywhere: only the shortcut labels in your video.
+- **Camera:** only if you switch on Camera for screen recordings, or record the camera only. The camera opens when a recording starts, appears
   in a bubble on your screen and is saved only into your video file. It turns off when the bubble is closed.
 - **Run at startup:** only if you turn on *Start with Windows* in Settings.
 
@@ -50,6 +55,10 @@ encrypted for your Windows account and is sent only to Daily. When you start or 
   address. For a meeting you start, it also asks Daily for a host pass (a meeting token) so you can let people in,
   mute and remove; it's kept in memory only and never saved. Changing who can join (ask to join, lock) is sent to
   Daily the same way.
+- Your **personal meeting room** stays at Daily between meetings, so its link keeps working. Its name and link are
+  kept in your settings. **New link** in Settings › Meetings removes it from Daily and makes another.
+- A **scheduled meeting** is an invitation file made on your PC with your personal link; SnapLain sends it nowhere.
+  Your calendar app, and the people you send it to, see what's in it.
 - The meeting runs in Daily's own call page inside SnapLain. Your camera, microphone, any screen you choose to
   share, your chat messages and the name you enter go through Daily to the other people in the meeting, under
   [Daily's Privacy Policy](https://www.daily.co/legal/privacy/). SnapLain doesn't keep any of it.

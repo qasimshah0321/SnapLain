@@ -86,7 +86,7 @@ public sealed class MeetingWindow : Window
         _hosted = hosted;
         _notify = notify;
         _access = hosted?.Access ?? RoomAccess.Open;
-        Title = hosted is null ? $"Meeting on {link.Host} — SnapLain" : "Your meeting — SnapLain";
+        Title = hosted is null ? $"Meeting on {link.Host} — SnapLain" : (hosted.Personal ? "Your personal meeting — SnapLain" : "Your meeting — SnapLain");
         Width = 1240;
         Height = 800;
         MinWidth = 760;
@@ -106,7 +106,7 @@ public sealed class MeetingWindow : Window
         };
         var name = new TextBlock
         {
-            Text = hosted is null ? "Meeting" : "Your meeting",
+            Text = hosted is null ? "Meeting" : hosted.Personal ? "Your personal meeting" : "Your meeting",
             FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var status = Chip(Res<Brush>("Surface2Brush"), _statusDot, _statusText);
@@ -319,7 +319,7 @@ public sealed class MeetingWindow : Window
         bool roomy = ActualWidth >= 1060;
         foreach (var label in _labels)
             label.Visibility = roomy ? Visibility.Visible : Visibility.Collapsed;
-        _expiryText.Visibility = ActualWidth >= 900 && _hosted is not null ? Visibility.Visible : Visibility.Collapsed;
+        _expiryText.Visibility = ActualWidth >= 900 && _hosted is { Personal: false } ? Visibility.Visible : Visibility.Collapsed;
     }
 
     Popup BuildInvitePopup()
@@ -362,7 +362,8 @@ public sealed class MeetingWindow : Window
         if (_hosted is not null)
             panel.Children.Add(new TextBlock
             {
-                Text = $"The link works until {_hosted.Expires.ToLocalTime():t}, or until you end the meeting.",
+                Text = _hosted.Personal ? "Your personal link: the same every time, so you can put it in your email signature."
+                    : $"The link works until {_hosted.Expires.ToLocalTime():t}, or until you end the meeting.",
                 Foreground = Res<Brush>("FaintBrush"), FontSize = 11.5, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap,
             });
 
@@ -406,7 +407,7 @@ public sealed class MeetingWindow : Window
         text.AppendLine("Open the link in Chrome, Edge, Safari or Firefox, on a computer or phone. Nothing to install.");
         if (_access == RoomAccess.AskToJoin)
             text.AppendLine("You'll join as soon as the host lets you in.");
-        if (_hosted is not null)
+        if (_hosted is { Personal: false })
             text.AppendLine($"The link works until {_hosted.Expires.ToLocalTime():t} on {_hosted.Expires.ToLocalTime():d}.");
         return text.ToString();
     }
@@ -600,7 +601,7 @@ public sealed class MeetingWindow : Window
             _recordLabel.Text = "Stop " + time;
             _recordDot.Opacity = _recordDot.Opacity > 0.5 ? 0.35 : 1;
         }
-        if (_hosted is not null)
+        if (_hosted is { Personal: false })
         {
             var left = _hosted.Expires - DateTimeOffset.UtcNow;
             _expiryText.Text = left > TimeSpan.Zero ? $"Ends by {_hosted.Expires.ToLocalTime():t}" : "";
@@ -897,7 +898,7 @@ public sealed class MeetingWindow : Window
         bool endForEveryone = false;
         if (_hosted is not null)
         {
-            var (choice, openDoor) = EndMeetingDialog.Ask(this, recording: _recorder is not null, waitingRoom: _access == RoomAccess.AskToJoin);
+            var (choice, openDoor) = EndMeetingDialog.Ask(this, recording: _recorder is not null, waitingRoom: _access == RoomAccess.AskToJoin, personal: _hosted.Personal);
             if (choice == EndMeetingDialog.Choice.Cancel)
                 return;
             endForEveryone = choice == EndMeetingDialog.Choice.EndForEveryone;
@@ -914,11 +915,17 @@ public sealed class MeetingWindow : Window
         // Leave the call properly, so the others see you go straight away.
         if (_joinedAt is not null && _web.CoreWebView2 is not null)
         {
+            // A personal room stays for next time: everyone is sent out of the call instead of the room being removed.
+            if (endForEveryone && _hosted is { Personal: true })
+            {
+                Post(new { cmd = "endAll" });
+                await Task.Delay(800);
+            }
             _left = new TaskCompletionSource();
             Post(new { cmd = "leave" });
             await Task.WhenAny(_left.Task, Task.Delay(3000));
         }
-        if (endForEveryone && _hosted is not null && MeetingKey.Get() is { } key)
+        if (endForEveryone && _hosted is { Personal: false } && MeetingKey.Get() is { } key)
             await DailyClient.DeleteRoomAsync(key, _hosted.Name);
         Close();
     }
@@ -952,7 +959,7 @@ sealed class EndMeetingDialog : Window
     Choice _choice = Choice.Cancel;
     readonly CheckBox? _openDoor;
 
-    EndMeetingDialog(Window owner, bool recording, bool waitingRoom)
+    EndMeetingDialog(Window owner, bool recording, bool waitingRoom, bool personal = false)
     {
         Title = "End meeting";
         Icon = owner.Icon;
@@ -997,7 +1004,8 @@ sealed class EndMeetingDialog : Window
         panel.Children.Add(new TextBlock { Text = "End the meeting for everyone?", FontSize = 15.5, FontWeight = FontWeights.SemiBold });
         panel.Children.Add(new TextBlock
         {
-            Text = "Ending removes everyone from the call and the invite link stops working. To step out and let the others carry on, choose Leave."
+            Text = (personal ? "Ending removes everyone from the call. Your personal link keeps working for next time."
+                    : "Ending removes everyone from the call and the invite link stops working.") + " To step out and let the others carry on, choose Leave."
                 + (recording ? "\n\nYour recording will be stopped and saved." : ""),
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
@@ -1018,9 +1026,9 @@ sealed class EndMeetingDialog : Window
     }
 
     /// <returns>The choice, and whether to let people in without asking once the host has left.</returns>
-    public static (Choice Choice, bool OpenDoor) Ask(Window owner, bool recording, bool waitingRoom)
+    public static (Choice Choice, bool OpenDoor) Ask(Window owner, bool recording, bool waitingRoom, bool personal = false)
     {
-        var dialog = new EndMeetingDialog(owner, recording, waitingRoom) { Owner = owner };
+        var dialog = new EndMeetingDialog(owner, recording, waitingRoom, personal) { Owner = owner };
         dialog.ShowDialog();
         return (dialog._choice, dialog._openDoor?.IsChecked == true);
     }

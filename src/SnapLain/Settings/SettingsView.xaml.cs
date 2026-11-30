@@ -38,6 +38,7 @@ public partial class SettingsView : UserControl
         ShowStartup();
         ShowRecording();
         ShowDelay();
+        ShowAfterCapture();
         ShowUpdates();
         foreach (var kind in new[] { HotkeyKind.Capture, HotkeyKind.Record })
         {
@@ -189,6 +190,7 @@ public partial class SettingsView : UserControl
         NoiseToggle.IsChecked = AppSettings.Current.ReduceNoise;
         ClickRingsToggle.IsChecked = AppSettings.Current.ClickRings;
         CursorHighlightToggle.IsChecked = AppSettings.Current.CursorHighlight;
+        KeystrokesToggle.IsChecked = AppSettings.Current.ShowKeystrokes;
         AskToJoinToggle.IsChecked = AppSettings.Current.MeetingsAskToJoin;
         _showingRecording = false;
         ShowCameraChoices();
@@ -265,6 +267,35 @@ public partial class SettingsView : UserControl
             SetStatus(MeetingStatus, "An API key is saved: Start a meeting from the main window or the tray. Paste a new key to replace it.", warning: false);
         else
             SetStatus(MeetingStatus, "No API key yet: paste one to start meetings. Joining someone else's meeting works without one.", warning: false);
+        ShowPersonalLink();
+    }
+
+    void ShowPersonalLink()
+    {
+        string? link = AppSettings.Current.PersonalRoomUrl;
+        PersonalLinkRow.Visibility = Meetings.MeetingKey.Get() is not null ? Visibility.Visible : Visibility.Collapsed;
+        PersonalLinkText.Text = link ?? "Made the first time you start your personal meeting";
+        PersonalLinkText.Foreground = (Brush)FindResource(link is null ? "FaintBrush" : "TextBrush");
+        PersonalLinkCopy.IsEnabled = PersonalLinkNew.IsEnabled = link is not null;
+    }
+
+    void PersonalLinkCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppSettings.Current.PersonalRoomUrl is { } link)
+            SetStatus(MeetingStatus, MainWindow.TrySetClipboardText(link) ? "Personal link copied." : "The clipboard is busy. Try again.", warning: false);
+    }
+
+    async void PersonalLinkNew_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(Window.GetWindow(this)!, "The current personal link will stop working, including where you've already shared it. " +
+            "You'll get a new link the next time you start your personal meeting.\n\nRetire this link?", "New personal link",
+            MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+            return;
+        PersonalLinkNew.IsEnabled = false;
+        bool saved = await Meetings.Meetings.ResetPersonalLinkAsync();
+        ShowPersonalLink();
+        SetStatus(MeetingStatus, saved ? "The old link no longer works. Start your personal meeting to get a new one." : "The change couldn't be saved.", warning: !saved);
     }
 
     async void MeetingKeySave_Click(object sender, RoutedEventArgs e)
@@ -328,6 +359,7 @@ public partial class SettingsView : UserControl
         AppSettings.Current.ReduceNoise = NoiseToggle.IsChecked == true;
         AppSettings.Current.ClickRings = ClickRingsToggle.IsChecked == true;
         AppSettings.Current.CursorHighlight = CursorHighlightToggle.IsChecked == true;
+        AppSettings.Current.ShowKeystrokes = KeystrokesToggle.IsChecked == true;
         SaveRecordingSettings();
         ShowCameraChoices();
         ShowMicChoices();
@@ -402,6 +434,54 @@ public partial class SettingsView : UserControl
             menu.Items.Add(new Separator());
         foreach (var mic in microphones)
             Add(mic.Name, mic.Id);
+        menu.IsOpen = true;
+    }
+
+    // ---- after a capture ----
+
+    static string AfterCaptureName(AfterCapture choice) => choice switch
+    {
+        AfterCapture.Copy => "Copy to clipboard",
+        AfterCapture.Save => "Just keep it",
+        AfterCapture.Pin => "Pin on top",
+        _ => "Open in the editor",
+    };
+
+    static string AfterCaptureDetail(AfterCapture choice) => choice switch
+    {
+        AfterCapture.Copy => "Ready to paste into a chat, email or document",
+        AfterCapture.Save => "Nothing opens; find it in Recent captures",
+        AfterCapture.Pin => "Floats on top of every window, to compare or copy from",
+        _ => "Mark it up, then copy, save or share",
+    };
+
+    void ShowAfterCapture() => AfterCaptureText.Text = AfterCaptureName(AppSettings.Current.AfterCapture);
+
+    void AfterCaptureButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = AfterCaptureButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var choice in Enum.GetValues<AfterCapture>())
+        {
+            var item = new MenuItem
+            {
+                IsChecked = AppSettings.Current.AfterCapture == choice,
+                Header = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = AfterCaptureName(choice), FontWeight = FontWeights.SemiBold },
+                        new TextBlock { Text = AfterCaptureDetail(choice), FontSize = 11.5, Foreground = (Brush)FindResource("MutedBrush") },
+                    },
+                },
+            };
+            item.Click += (_, _) =>
+            {
+                AppSettings.Current.AfterCapture = choice;
+                AppSettings.Current.Save();
+                ShowAfterCapture();
+            };
+            menu.Items.Add(item);
+        }
         menu.IsOpen = true;
     }
 

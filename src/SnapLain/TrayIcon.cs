@@ -21,12 +21,14 @@ sealed class TrayIcon : IDisposable
     readonly MenuItem _captureItem;
     readonly MenuItem _recordItem;
     readonly MenuItem _delayedItem;
+    readonly MenuItem _repeatItem;
     string _hoverText = "SnapLain";
 
     public TrayIcon(MainWindow main)
     {
         _main = main;
         _captureItem = Item("Capture", "IconCapture", main.CaptureRegion);
+        _repeatItem = Item("Capture the same area again", "IconRepeat", main.CaptureLastRegion);
         _recordItem = Item("Record screen", "IconRecord", main.RecordScreen);
         _delayedItem = Item("Capture in 3 seconds", "IconTimer", main.CaptureDelayed);
         _menu = new ContextMenu
@@ -35,13 +37,18 @@ sealed class TrayIcon : IDisposable
             Items =
             {
                 _captureItem,
+                _repeatItem,
                 Item("Scrolling capture", "IconScroll", main.CaptureScrolling),
                 Item("Copy text from screen", "IconOcr", main.CaptureText),
                 Item("Capture and pin on top", "IconPin", main.CapturePin),
                 Item("Fullscreen", "IconFullscreen", main.CaptureFullscreen),
                 _delayedItem,
                 _recordItem,
+                Item("Record the camera only", "IconCamera", main.RecordCameraOnly),
+                Item("Record sound only", "IconMic", main.RecordSoundOnly),
                 Item("Start a meeting", "IconCamera", main.StartMeeting),
+                Item("Start my personal meeting", "IconLink", main.StartPersonalMeeting),
+                Item("Schedule a meeting…", "IconCalendar", main.ScheduleMeeting),
                 Item("Join a meeting…", "IconChat", main.JoinMeeting),
                 new Separator(),
                 Item("Open SnapLain", "IconImage", () => main.ShowFromTray()),
@@ -56,6 +63,7 @@ sealed class TrayIcon : IDisposable
         {
             int delay = Settings.AppSettings.Current.CaptureDelaySeconds;
             _delayedItem.Header = $"Capture in {delay} second{(delay == 1 ? "" : "s")}";
+            _repeatItem.IsEnabled = Capture.CaptureService.LastArea is not null;
             if (PresentationSource.FromVisual(_menu) is HwndSource source)
                 SetForegroundWindow(source.Handle);
         };

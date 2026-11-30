@@ -26,6 +26,7 @@ public sealed class ScreenRecorder
     readonly string _path;
     readonly bool _microphone, _systemSound;
     readonly CameraOverlay? _camera;
+    readonly ICameraFrames? _cameraOnly;
     readonly RecordingOptions _options;
     readonly Stopwatch _clock = new();
     readonly TaskCompletionSource<TimeSpan> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -33,10 +34,12 @@ public sealed class ScreenRecorder
     volatile bool _stopping, _paused;
 
     /// <param name="camera">Draws the camera picture into each frame while its bubble is shown.</param>
-    /// <param name="options">Pointer effects and sound clean-up; none when null.</param>
+    /// <param name="options">Pointer effects and sound clean-up, and what's recorded (the screen, the camera alone, or sound alone).</param>
+    /// <param name="cameraOnly">The camera, for <see cref="RecordingSource.Camera"/>: its picture is the whole video.</param>
     public ScreenRecorder(Int32Rect area, string path, bool microphone = false, bool systemSound = false, CameraOverlay? camera = null,
-        RecordingOptions? options = null)
+        RecordingOptions? options = null, ICameraFrames? cameraOnly = null)
     {
+        _cameraOnly = cameraOnly;
         _area = area;
         _options = options ?? new RecordingOptions();
         _camera = camera;
@@ -50,9 +53,12 @@ public sealed class ScreenRecorder
     /// <summary>Frames a second in the video: 30, or 60 when chosen in Settings.</summary>
     public int FramesPerSecond { get; }
 
-    /// <summary>Size of the video: the area, scaled down if over the encoder's limit, rounded down to even.</summary>
-    public int Width { get; }
-    public int Height { get; }
+    /// <summary>
+    /// Size of the video: the area, scaled down if over the encoder's limit, rounded down to even. A camera-only
+    /// recording takes the camera's size once it starts.
+    /// </summary>
+    public int Width { get; private set; }
+    public int Height { get; private set; }
 
     /// <summary>
     /// Completes once recording is under way, with the reasons any requested sound source couldn't be opened
@@ -98,19 +104,29 @@ public sealed class ScreenRecorder
         try
         {
             var problems = new List<string>();
-            IReadOnlyList<RecordedClick> clicks;
+            IReadOnlyList<RecordedClick>? clicks = null;
+            var source = _options.Source;
             using (var audio = new AudioMixer(_microphone, _systemSound, problems, Settings.AppSettings.Current.MicrophoneId, _options.ReduceNoise))
-            using (var grabber = new FrameGrabber(_area, Width, Height))
-            using (var cursor = new CursorEffects(_area, Width, Height, _options.CursorHighlight, _options.ClickRings, () => _clock.Elapsed, () => _paused))
-            using (var writer = new Mp4Writer(partial, Width, Height, FramesPerSecond, audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels,
-                       Mp4Writer.QualityFactor(_options.Quality)))
+            using (var camera = source == RecordingSource.Camera ? CameraFrames.Open(_cameraOnly ?? throw new InvalidOperationException("No camera given."), TimeSpan.FromSeconds(8)) : null)
             {
+                if (camera is not null)
+                    (Width, Height) = (camera.Width, camera.Height);
+                if (source == RecordingSource.Sound && !audio.HasSources)
+                    throw new IOException("There's no sound to record: " + (problems.Count > 0 ? string.Join(" ", problems) : "turn on the microphone or the computer's sound."));
+                bool screen = source == RecordingSource.Screen;
+                using var grabber = screen ? new FrameGrabber(_area, Width, Height) : null;
+                using var cursor = screen ? new CursorEffects(_area, Width, Height, _options.CursorHighlight, _options.ClickRings, () => _clock.Elapsed, () => _paused) : null;
+                using var keys = screen && _options.ShowKeys ? new KeystrokeOverlay(Width, Height, () => _clock.Elapsed, () => _paused) : null;
+                bool picture = source != RecordingSource.Sound;
+                using var writer = new Mp4Writer(partial, picture ? Width : 0, picture ? Height : 0, FramesPerSecond,
+                    audio.HasSources ? AudioMixer.SampleRate : 0, AudioMixer.Channels, Mp4Writer.QualityFactor(_options.Quality));
+
                 long frameTicks = TimeSpan.TicksPerSecond / FramesPerSecond;
-                long written = -1;
+                long written = picture ? -1 : 0; // a video needs at least one frame; sound alone needs nothing
                 audio.Start();
                 _clock.Start();
                 _started.SetResult(problems);
-                while (!_stopping || written < 0) // an MP4 needs at least one frame
+                while (!_stopping || written < 0)
                 {
                     if (_paused && written >= 0)
                     {
@@ -125,6 +141,11 @@ public sealed class ScreenRecorder
                     }
                     _clock.Start();
                     audio.Pump(_clock.Elapsed.Ticks, final: false, writer.WriteAudio);
+                    if (!picture)
+                    {
+                        Thread.Sleep(10);
+                        continue;
+                    }
                     // Frames sit on a fixed grid; if a grab runs late the slot is skipped and the previous frame shows longer.
                     long index = _clock.Elapsed.Ticks / frameTicks;
                     if (index <= written)
@@ -133,18 +154,33 @@ public sealed class ScreenRecorder
                         continue;
                     }
                     var at = TimeSpan.FromTicks(index * frameTicks);
-                    grabber.Grab((pixels, pointer) => cursor.DrawInto(pixels, pointer, at));
-                    _camera?.DrawInto(grabber.Pixels, Width, Height, _area);
-                    writer.WriteFrame(grabber.Pixels, index * frameTicks, frameTicks);
+                    IntPtr pixels;
+                    if (grabber is not null)
+                    {
+                        grabber.Grab((frame, pointer) =>
+                        {
+                            cursor!.DrawInto(frame, pointer, at);
+                            keys?.DrawInto(frame, at);
+                        });
+                        _camera?.DrawInto(grabber.Pixels, Width, Height, _area);
+                        pixels = grabber.Pixels;
+                    }
+                    else
+                    {
+                        camera!.Grab();
+                        pixels = camera.Pixels;
+                    }
+                    writer.WriteFrame(pixels, index * frameTicks, frameTicks);
                     written = index;
                 }
                 _clock.Stop();
                 audio.Pump(_clock.Elapsed.Ticks, final: true, writer.WriteAudio);
                 writer.Finish();
-                clicks = cursor.Clicks;
+                clicks = cursor?.Clicks;
             }
             File.Move(partial, _path);
-            CursorEffects.Save(_path, Width, Height, clicks);
+            if (clicks is not null)
+                CursorEffects.Save(_path, Width, Height, clicks);
             _done.SetResult(_clock.Elapsed);
         }
         catch (Exception ex)
@@ -158,6 +194,87 @@ public sealed class ScreenRecorder
             timeEndPeriod(1);
         }
     }
+
+    /// <summary>
+    /// The camera as the whole picture (a camera-only recording): its newest frame each time, turned bottom-up for
+    /// the writer, at the size of the first frame (kept to even sizes the encoder takes).
+    /// </summary>
+    sealed unsafe class CameraFrames : IDisposable
+    {
+        readonly ICameraFrames _source;
+        byte[] _frame = Array.Empty<byte>();
+        long _version;
+        int _frameWidth, _frameHeight;
+
+        CameraFrames(ICameraFrames source, int width, int height)
+        {
+            _source = source;
+            Width = width;
+            Height = height;
+            Pixels = System.Runtime.InteropServices.Marshal.AllocHGlobal(width * height * 4);
+        }
+
+        public int Width { get; }
+        public int Height { get; }
+
+        /// <summary>The frame to write: bottom-up 32-bit pixels.</summary>
+        public IntPtr Pixels { get; }
+
+        /// <summary>Waits for the camera's first picture, which sets the video's size.</summary>
+        public static CameraFrames Open(ICameraFrames source, TimeSpan wait)
+        {
+            var frame = Array.Empty<byte>();
+            long version = 0;
+            var clock = Stopwatch.StartNew();
+            while (true)
+            {
+                if (source.TryGetFrame(ref frame, ref version, out int w, out int h) && w > 1 && h > 1)
+                {
+                    var (width, height) = OutputSize(w, h);
+                    var frames = new CameraFrames(source, width, height) { _frame = frame, _version = version, _frameWidth = w, _frameHeight = h };
+                    frames.Convert();
+                    return frames;
+                }
+                if (source.Failure is { } failure)
+                    throw new IOException(failure);
+                if (clock.Elapsed > wait)
+                    throw new IOException("The camera didn't send a picture. Check it isn't in use by another app, then try again.");
+                Thread.Sleep(30);
+            }
+        }
+
+        /// <summary>Takes the newest picture, if there's a new one; otherwise the last one shows on.</summary>
+        public void Grab()
+        {
+            if (_source.TryGetFrame(ref _frame, ref _version, out int w, out int h) && w > 1 && h > 1)
+            {
+                (_frameWidth, _frameHeight) = (w, h);
+                Convert();
+            }
+        }
+
+        /// <summary>The top-down BGRA frame into <see cref="Pixels"/>, bottom row first, stretched if its size changed.</summary>
+        void Convert()
+        {
+            uint* target = (uint*)Pixels;
+            fixed (byte* source = _frame)
+            {
+                uint* from = (uint*)source;
+                bool same = _frameWidth >= Width && _frameHeight >= Height && _frameWidth - Width < 2 && _frameHeight - Height < 2;
+                for (int y = 0; y < Height; y++)
+                {
+                    int sy = same ? y : (int)((long)y * _frameHeight / Height);
+                    uint* row = from + (long)sy * _frameWidth;
+                    uint* outRow = target + (long)(Height - 1 - y) * Width;
+                    for (int x = 0; x < Width; x++)
+                        outRow[x] = row[same ? x : (int)((long)x * _frameWidth / Width)] | 0xFF000000u;
+                }
+            }
+        }
+
+        public void Dispose() => System.Runtime.InteropServices.Marshal.FreeHGlobal(Pixels);
+    }
+
     /// <summary>Copies the area into a bottom-up 32-bit DIB section, scaling if needed, pointer included.</summary>
     sealed class FrameGrabber : IDisposable
     {
@@ -264,8 +381,22 @@ public sealed class ScreenRecorder
 /// <param name="ReduceNoise">The microphone goes through Windows' voice clean-up (noise and echo).</param>
 /// <param name="FramesPerSecond">30, or 60 for smooth scrolling and animation.</param>
 /// <param name="Quality">How much detail the video keeps, against how big the file gets.</param>
+/// <param name="ShowKeys">Keyboard shortcuts show in the video (<see cref="KeystrokeOverlay"/>; never plain typing).</param>
+/// <param name="Source">What's recorded: the screen area, the camera alone, or sound alone (an .m4a).</param>
 public sealed record RecordingOptions(bool CursorHighlight = false, bool ClickRings = false, bool ReduceNoise = false,
-    int FramesPerSecond = ScreenRecorder.DefaultFramesPerSecond, VideoQuality Quality = VideoQuality.Standard);
+    int FramesPerSecond = ScreenRecorder.DefaultFramesPerSecond, VideoQuality Quality = VideoQuality.Standard, bool ShowKeys = false,
+    RecordingSource Source = RecordingSource.Screen);
+
+/// <summary>What a recording records.</summary>
+public enum RecordingSource
+{
+    /// <summary>An area of the screen (with the camera bubble and sound if chosen).</summary>
+    Screen,
+    /// <summary>The camera's picture alone, as the whole video, with sound if chosen.</summary>
+    Camera,
+    /// <summary>The microphone and/or the computer's sound, with no picture.</summary>
+    Sound,
+}
 
 /// <summary>Video quality of recordings: how many bits a second the encoder aims for.</summary>
 public enum VideoQuality { Smaller, Standard, High }

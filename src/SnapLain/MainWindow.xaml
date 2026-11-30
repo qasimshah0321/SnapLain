@@ -62,7 +62,13 @@
 
             <!-- Capture modes -->
             <UniformGrid x:Name="CaptureCards" Grid.Row="0" Columns="8" Margin="-5,0,-5,18">
-                <Button x:Name="CaptureCard" Style="{StaticResource CaptureCard}" Click="Capture_Click" ToolTip="Drag a region or click a window">
+                <Button x:Name="CaptureCard" Style="{StaticResource CaptureCard}" Click="Capture_Click"
+                        ToolTip="Drag a region or click a window · right-click to capture the same area again">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Capture the same area again" Click="RepeatArea_Click"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
                     <StackPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}">
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconCapture}" Stroke="White"/>
@@ -118,7 +124,14 @@
                         <TextBlock Text="Delayed capture" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="RecordCard" Style="{StaticResource CaptureCard}" Click="Record_Click" ToolTip="Record a region or window as an MP4 video">
+                <Button x:Name="RecordCard" Style="{StaticResource CaptureCard}" Click="Record_Click"
+                        ToolTip="Record a region or window as an MP4 video · right-click to record only the camera or only sound">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Record the camera only" Click="RecordCamera_Click" ToolTip="A video of you, without the screen"/>
+                            <MenuItem Header="Record sound only" Click="RecordSound_Click" ToolTip="Your voice and/or the computer's sound, as an .m4a file"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
                     <StackPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RecordGradient}">
                             <Path Style="{StaticResource Icon}" Data="{StaticResource IconRecord}" Stroke="White"/>
@@ -139,6 +152,8 @@
                     <Button.ContextMenu>
                         <ContextMenu x:Name="MeetingMenu" Placement="Bottom">
                             <MenuItem Header="Start a meeting" Click="StartMeeting_Click" ToolTip="Make a meeting and copy its link to send to people"/>
+                            <MenuItem Header="Start my personal meeting" Click="PersonalMeeting_Click" ToolTip="Your own link, the same every time: for an email signature or &quot;call me&quot;"/>
+                            <MenuItem Header="Schedule a meeting…" Click="ScheduleMeeting_Click" ToolTip="Make a calendar invitation for later, with your personal meeting link"/>
                             <MenuItem Header="Join with a link…" Click="JoinMeeting_Click" ToolTip="Join a meeting someone sent you a link to"/>
                         </ContextMenu>
                     </Button.ContextMenu>
@@ -219,6 +234,13 @@
                                 </StackPanel>
                             </Grid>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsAudio}" Value="True">
+                                    <Setter TargetName="PlayBadge" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="EditButton" Property="ToolTip" Value="Play"/>
+                                    <Setter TargetName="EditIcon" Property="Data" Value="{StaticResource IconPlay}"/>
+                                    <Setter TargetName="CopyButton" Property="ToolTip" Value="Copy sound file"/>
+                                    <Setter TargetName="PinButton" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsVideo}" Value="True">
                                     <Setter TargetName="PlayBadge" Property="Visibility" Value="Visible"/>
                                     <Setter TargetName="EditButton" Property="ToolTip" Value="Play"/>

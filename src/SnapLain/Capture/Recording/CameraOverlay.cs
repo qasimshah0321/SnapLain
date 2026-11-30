@@ -40,6 +40,9 @@ public sealed class CameraOverlay
 
     public CameraOverlay(ICameraFrames frames) => _frames = frames;
 
+    /// <summary>The camera's pictures (for a camera-only recording, where they're the whole video).</summary>
+    public ICameraFrames Frames => _frames;
+
     /// <summary>Puts the camera at <paramref name="screen"/> (physical pixels) in the frames recorded from now on.</summary>
     public void Show(Int32Rect screen, CameraShape shape, bool mirror) => _placement = new Placement(screen, shape, mirror);
 

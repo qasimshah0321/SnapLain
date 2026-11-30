@@ -11,9 +11,10 @@ public static unsafe class GifExporter
 {
     public const int FramesPerSecond = 12;
 
-    public static void Export(string source, string destination, IReadOnlyList<(TimeSpan Start, TimeSpan End)> parts,
+    /// <param name="frame">The part of the picture to keep (and a height to shrink it to); null keeps all of it.</param>
+    public static void Export(string source, string destination, IReadOnlyList<VideoPart> parts,
         IReadOnlyList<RenderedText> texts, int maxWidth, IProgress<double>? progress, CancellationToken cancel, IReadOnlyList<ZoomRange>? zooms = null,
-        IReadOnlyList<RenderedText>? shapes = null, IReadOnlyList<TextOverlay>? blurs = null)
+        IReadOnlyList<RenderedText>? shapes = null, IReadOnlyList<TextOverlay>? blurs = null, OutputFrame? frame = null)
     {
         if (parts.Count == 0)
             throw new ArgumentException("Nothing of the video is left to export.");
@@ -24,10 +25,10 @@ public static unsafe class GifExporter
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
             {
                 int width = reader.Width, height = reader.Height;
-                int outW = Math.Min(width, maxWidth), outH = Math.Max(1, (int)Math.Round((double)height * outW / width));
-                var gif = new GifWriter(file, outW, outH);
+                var layout = OutputFrame.Resolve(frame, width, height, even: false).FitWidth(maxWidth);
+                var gif = new GifWriter(file, layout.Width, layout.Height);
                 var picture = new PictureEdits(shapes ?? Array.Empty<RenderedText>(), blurs ?? Array.Empty<TextOverlay>());
-                Write(reader, gif, width, height, outW, outH, VideoExporter.Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel, picture);
+                Write(reader, gif, width, height, layout, VideoExporter.Part.Plan(parts), texts, zooms ?? Array.Empty<ZoomRange>(), progress, cancel, picture);
                 gif.Finish();
             }
             File.Move(temp, destination, overwrite: false);
@@ -39,18 +40,19 @@ public static unsafe class GifExporter
         }
     }
 
-    static void Write(VideoReader reader, GifWriter gif, int width, int height, int outW, int outH,
+    static void Write(VideoReader reader, GifWriter gif, int width, int height, FrameLayout layout,
         List<VideoExporter.Part> parts, IReadOnlyList<RenderedText> texts, IReadOnlyList<ZoomRange> zooms, IProgress<double>? progress, CancellationToken cancel,
         PictureEdits picture)
     {
         uint[] scratch = Array.Empty<uint>();
-        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputStart + parts[^1].End - parts[^1].Start);
+        long last = parts[^1].End, total = Math.Max(1, parts[^1].OutputEnd);
+        int outW = layout.Width, outH = layout.Height;
         long step = TimeSpan.TicksPerSecond / FramesPerSecond;
         long nextFrame = 0; // the time in the GIF of the next frame to add
         int index = 0;
         var frame = Marshal.AllocHGlobal(width * height * 4);
         var scaled = new uint[outW * outH];
-        var (xs, ys) = (Spans(width, outW), Spans(height, outH));
+        var (xs, ys) = layout.Spans();
         try
         {
             double reported = -1;
@@ -67,7 +69,7 @@ public static unsafe class GifExporter
                 {
                     if (!part.Overlaps(sample.Time, sampleEnd))
                         continue;
-                    long to = part.OutputStart + Math.Min(sampleEnd, part.End) - part.Start;
+                    long to = part.ToOutput(Math.Min(sampleEnd, part.End));
                     // This frame is what shows at every GIF frame time up to its end (including any just before it,
                     // such as a first frame that starts a moment late).
                     while (nextFrame < to)
@@ -98,18 +100,6 @@ public static unsafe class GifExporter
         {
             Marshal.FreeHGlobal(frame);
         }
-    }
-
-    /// <summary>For each output column (or row), the range of source columns it averages.</summary>
-    static (int From, int To)[] Spans(int source, int output)
-    {
-        var spans = new (int, int)[output];
-        for (int i = 0; i < output; i++)
-        {
-            int from = (int)((long)i * source / output), to = (int)((long)(i + 1) * source / output);
-            spans[i] = (from, Math.Max(from + 1, to));
-        }
-        return spans;
     }
 
     /// <summary>

@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\snaplain.ico</ApplicationIcon>
     <RootNamespace>SnapLain</RootNamespace>
     <AssemblyName>SnapLain</AssemblyName>
-    <Version>0.14.0</Version>
+    <Version>0.15.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
