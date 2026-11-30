@@ -1,9 +1,9 @@
-# Builds installer\Output\SnapLain-Setup-<version>.exe: publishes SnapLain framework-dependent for x64
-# and compiles SnapLain.iss with Inno Setup 6. Leaving the .NET runtime out keeps the installer
-# about 5 MB instead of 50; setup downloads the .NET 8 Desktop Runtime when the PC lacks it.
+# Builds installer\Output\SnapLain-Setup-<version>.exe: publishes SnapLain self-contained for x64 (the .NET 8
+# runtime ships inside the setup, about 50 MB, so nothing is downloaded and no admin prompt is needed for .NET)
+# and compiles SnapLain.iss with Inno Setup 6.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1
 # With -Store it builds SnapLain-Setup-<version>-Store.exe for a Microsoft Store MSI/EXE submission instead:
-# self-contained (no .NET download, so nothing can prompt during a silent install) and installed for all users.
+# the same files, installed for all users only.
 # Silent switches for Partner Center: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
 #
 # Code signing (optional; without it the build is unsigned, as before, and SmartScreen warns on first runs).
@@ -61,7 +61,7 @@ $version = ([xml](Get-Content $project)).Project.PropertyGroup.Version | Where-O
 Write-Host "SnapLain $version"
 
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
-& $dotnet publish $project -c Release -r win-x64 --self-contained $(if ($Store) { 'true' } else { 'false' }) -p:DebugType=none -p:SatelliteResourceLanguages=en -o $publishDir
+& $dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=none -p:SatelliteResourceLanguages=en -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 Invoke-Sign @((Join-Path $publishDir 'SnapLain.exe'), (Join-Path $publishDir 'SnapLain.dll'))
 

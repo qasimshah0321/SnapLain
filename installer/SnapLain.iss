@@ -1,8 +1,8 @@
 ; Inno Setup script for SnapLain. Build it with installer\build.ps1, which publishes the app first
 ; and passes the version from the project file; compiling this file on its own needs both.
-; build.ps1 -Store defines StoreBuild: the setup for a Microsoft Store MSI/EXE submission. That one carries the
-; .NET runtime (self-contained publish), installs for all users and needs no prerequisite, so it installs
-; silently with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- and registers in HKLM's Add or remove programs.
+; Both setups carry the .NET 8 runtime (self-contained publish), so they need no prerequisite.
+; build.ps1 -Store defines StoreBuild: the setup for a Microsoft Store MSI/EXE submission. It installs for all
+; users only, so it installs silently with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- and registers in HKLM's Add or remove programs.
 
 #ifndef AppVersion
   #error Run installer\build.ps1 (or pass /DAppVersion=x.y.z and /DPublishDir=...) to compile.
@@ -65,9 +65,9 @@ Name: "startup"; Description: "Start SnapLain when I sign in to Windows (runs in
 #endif
 
 [InstallDelete]
-; Up to 0.8.0 the app shipped self-contained. Clear that runtime out of an upgraded folder: a leftover
-; hostfxr.dll would make SnapLain.exe start as self-contained against the old files. The app's own
-; DLLs are copied back straight after.
+; Clear the old DLLs out of an upgraded folder (some earlier builds carried a different runtime, others
+; none) so no stale file from another runtime version is left behind. The new ones are
+; copied straight after.
 Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\createdump.exe"
 ; An upgrade from before the rename: the app's old files and shortcuts.
@@ -94,74 +94,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-#ifndef StoreBuild
-// The app is published framework-dependent, so it needs the .NET 8 Desktop Runtime (x64).
-// This link always points at Microsoft's latest 8.0 patch.
-const
-  RuntimeUrl = 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe';
-  RuntimeFile = 'windowsdesktop-runtime-win-x64.exe';
-
-var
-  DownloadPage: TDownloadWizardPage;
-
-function DesktopRuntimeInstalled: Boolean;
-var
-  FindRec: TFindRec;
-begin
-  // SnapLain targets net8.0, which rolls forward to newer 8.x patches but not to 9.0.
-  Result := FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*'), FindRec);
-  if Result then
-    FindClose(FindRec);
-end;
-
-procedure InitializeWizard;
-begin
-  DownloadPage := CreateDownloadPage('Downloading .NET 8 Desktop Runtime',
-    'SnapLain needs the .NET 8 Desktop Runtime, which is not on this PC yet.', nil);
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
-  Params: String;
-begin
-  Result := '';
-  if DesktopRuntimeInstalled then
-    Exit;
-
-  DownloadPage.Clear;
-  DownloadPage.Add(RuntimeUrl, RuntimeFile, '');
-  DownloadPage.Show;
-  try
-    try
-      DownloadPage.Download;
-    except
-      Result := 'Could not download the .NET 8 Desktop Runtime (' + GetExceptionMessage + '). ' +
-        'Check the internet connection, or install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again.';
-      Exit;
-    end;
-  finally
-    DownloadPage.Hide;
-  end;
-
-  // The runtime installs for all users and asks for administrator approval itself. A silent setup
-  // installs it without a window too.
-  if WizardSilent then
-    Params := '/install /quiet /norestart'
-  else
-    Params := '/install /passive /norestart';
-  if not ShellExec('', ExpandConstant('{tmp}\' + RuntimeFile), Params, '',
-    SW_SHOW, ewWaitUntilTerminated, ResultCode) then
-    Result := 'Could not start the .NET 8 Desktop Runtime installer: ' + SysErrorMessage(ResultCode)
-  // 3010 and 1641 mean installed but a restart is due; 1638 means a newer copy is already there.
-  else if (ResultCode = 3010) or (ResultCode = 1641) then
-    NeedsRestart := True
-  else if (ResultCode <> 0) and (ResultCode <> 1638) and not DesktopRuntimeInstalled then
-    Result := 'The .NET 8 Desktop Runtime was not installed (code ' + IntToStr(ResultCode) + '). ' +
-      'Install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again.';
-end;
-#endif
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // The Run value may have been set from the app's Settings rather than by this installer.

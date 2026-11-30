@@ -258,11 +258,10 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/SnapLain-Setup-0.15.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.15.0.zip) (about 6 MB), unzip it and run `SnapLain-Setup-0.15.0.exe`. It installs for the current user without an admin prompt
+Download [`installer/SnapLain-Setup-0.15.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.15.0.zip) (about 50 MB), unzip it and run `SnapLain-Setup-0.15.0.exe`. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
-shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. SnapLain needs the
-[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64); if the PC doesn't have it,
-setup downloads it from Microsoft (about 55 MB) and installs it, which asks for administrator approval once.
+shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. The .NET 8 runtime is
+included, so nothing else needs installing or downloading.
 Uninstall from Settings › Apps; your captures and settings are kept.
 
 To build the installer (needs the .NET 8 SDK and Inno Setup 6, `winget install JRSoftware.InnoSetup`):
