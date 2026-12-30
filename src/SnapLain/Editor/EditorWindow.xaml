@@ -179,7 +179,7 @@
                                 ToolTip="Smaller text (Ctrl+[)">
                             <TextBlock Text="A" FontSize="11" FontWeight="SemiBold"/>
                         </Button>
-                        <TextBox x:Name="SizeBox" Width="46" Height="32" TextAlignment="Center" VerticalContentAlignment="Center" Padding="2,0"
+                        <TextBox x:Name="SizeBox" AutomationProperties.Name="Text size" Width="46" Height="32" TextAlignment="Center" VerticalContentAlignment="Center" Padding="2,0"
                                  ToolTip="Text size in pixels: type a size and press Enter"
                                  KeyDown="SizeBox_KeyDown" LostKeyboardFocus="SizeBox_LostFocus"/>
                         <Button Style="{StaticResource IconButton}" Focusable="False" Click="LargerText_Click"
@@ -304,7 +304,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="ZOOM" Style="{StaticResource SectionLabel}" Margin="0,0,10,0"/>
-                    <Slider x:Name="ZoomSlider" Width="140" Minimum="0.1" Maximum="4" Value="1" VerticalAlignment="Center" ValueChanged="Zoom_Changed"/>
+                    <Slider x:Name="ZoomSlider" AutomationProperties.Name="Zoom" Width="140" Minimum="0.1" Maximum="4" Value="1" VerticalAlignment="Center" ValueChanged="Zoom_Changed"/>
                     <TextBlock x:Name="ZoomText" Width="46" VerticalAlignment="Center" TextAlignment="Right" Margin="6,0,6,0"
                                Foreground="{StaticResource MutedBrush}"/>
                     <Button Style="{StaticResource IconButton}" Click="Fit_Click" ToolTip="Fit to window" Width="28" Height="28">
@@ -341,7 +341,7 @@
                     <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Rectangle" ToolTip="Rectangle (R) · Shift for square" Checked="Tool_Checked">
                         <StackPanel>
                             <Path Style="{StaticResource Icon}" Data="{StaticResource ToolRect}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Rect" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Rectangle" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton Style="{StaticResource ToolToggle}" GroupName="tool" Tag="Ellipse" ToolTip="Ellipse (E) · Shift for circle" Checked="Tool_Checked">

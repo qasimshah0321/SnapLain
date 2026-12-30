@@ -261,7 +261,7 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download `SnapLain-Setup-0.16.0.exe` from the [Setups repository](https://github.com/qasimshah0321/Setups/tree/main/SnapLain) (about 50 MB) and run it. It installs for the current user without an admin prompt
+Download `SnapLain-Setup-0.16.1.exe` from the [Setups repository](https://github.com/qasimshah0321/Setups/tree/main/SnapLain) (about 50 MB) and run it. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
 shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. The .NET 10 runtime is
 included, so nothing else needs installing or downloading.

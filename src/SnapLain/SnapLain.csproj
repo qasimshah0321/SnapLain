@@ -18,7 +18,7 @@
     <ApplicationIcon>Assets\snaplain.ico</ApplicationIcon>
     <RootNamespace>SnapLain</RootNamespace>
     <AssemblyName>SnapLain</AssemblyName>
-    <Version>0.16.0</Version>
+    <Version>0.16.1</Version>
     <!-- The .NET patch shipped inside the setup. Windows Update doesn't reach it: raise it for every release. -->
     <ShippedRuntimeVersion>10.0.16</ShippedRuntimeVersion>
     <Authors>Syed Muhammad Qasim</Authors>

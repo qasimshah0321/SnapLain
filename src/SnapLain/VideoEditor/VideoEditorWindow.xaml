@@ -312,7 +312,7 @@
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock x:Name="ZoomScaleText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"
                                        Foreground="{StaticResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
-                            <Slider x:Name="ZoomScaleSlider" Minimum="1.2" Maximum="4" VerticalAlignment="Center" ValueChanged="ZoomScale_Changed"
+                            <Slider x:Name="ZoomScaleSlider" AutomationProperties.Name="Zoom amount" Minimum="1.2" Maximum="4" VerticalAlignment="Center" ValueChanged="ZoomScale_Changed"
                                     IsMoveToPointEnabled="True" SmallChange="0.1" LargeChange="0.5"/>
                         </DockPanel>
                         <Button Style="{StaticResource GhostButton}" Click="DeleteZoom_Click" HorizontalAlignment="Left" Margin="-4,16,0,0" Padding="8,5"
@@ -330,14 +330,14 @@
                         <TextBlock x:Name="KindLabel" Text="TEXT" Style="{StaticResource SectionLabel}"/>
                         <TextBlock x:Name="ShapeHint" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
                                    LineHeight="18" Visibility="Collapsed"/>
-                        <TextBox x:Name="TextInput" Margin="0,6,0,0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160"
+                        <TextBox x:Name="TextInput" AutomationProperties.Name="Text" Margin="0,6,0,0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160"
                                  VerticalScrollBarVisibility="Auto" Padding="8,6" FontSize="14" TextChanged="TextInput_Changed"/>
 
                         <TextBlock x:Name="SizeLabel" Text="SIZE" Style="{StaticResource SectionLabel}" Margin="0,16,0,0"/>
                         <DockPanel x:Name="SizeRow" Margin="0,4,0,0">
                             <TextBlock x:Name="SizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"
                                        Foreground="{StaticResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
-                            <Slider x:Name="SizeSlider" Minimum="12" Maximum="200" VerticalAlignment="Center" ValueChanged="Size_Changed"
+                            <Slider x:Name="SizeSlider" AutomationProperties.Name="Size" Minimum="12" Maximum="200" VerticalAlignment="Center" ValueChanged="Size_Changed"
                                     IsMoveToPointEnabled="True"/>
                         </DockPanel>
 
@@ -375,12 +375,12 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="From" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
-                                <TextBox x:Name="StartInput" Margin="0,4,0,0" Padding="8,5" LostKeyboardFocus="Times_Commit" KeyDown="Times_KeyDown"
+                                <TextBox x:Name="StartInput" AutomationProperties.Name="From" Margin="0,4,0,0" Padding="8,5" LostKeyboardFocus="Times_Commit" KeyDown="Times_KeyDown"
                                          ToolTip="When the text appears, e.g. 0:05.5"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Until" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
-                                <TextBox x:Name="EndInput" Margin="0,4,0,0" Padding="8,5" LostKeyboardFocus="Times_Commit" KeyDown="Times_KeyDown"
+                                <TextBox x:Name="EndInput" AutomationProperties.Name="Until" Margin="0,4,0,0" Padding="8,5" LostKeyboardFocus="Times_Commit" KeyDown="Times_KeyDown"
                                          ToolTip="When the text disappears, e.g. 0:09"/>
                             </StackPanel>
                         </Grid>

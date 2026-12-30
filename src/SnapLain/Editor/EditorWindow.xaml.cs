@@ -226,7 +226,7 @@ public partial class EditorWindow : Window
         UndoButton.IsEnabled = _undo.CanUndo;
         RedoButton.IsEnabled = _undo.CanRedo;
         string kept = _autoSavePath is null ? "" : $"   ·   Saved as {Path.GetFileName(_autoSavePath)}";
-        StatusText.Text = $"{_document.PixelWidth} × {_document.PixelHeight} px   ·   {_document.ObjectCount} object(s)   ·   Tool: {Surface.Tool}{kept}";
+        StatusText.Text = $"{_document.PixelWidth} × {_document.PixelHeight} px   ·   {(_document.ObjectCount == 1 ? "1 object" : $"{_document.ObjectCount} objects")}   ·   Tool: {Surface.Tool}{kept}";
     }
 
     // ---- tools & style -------------------------------------------------------------------

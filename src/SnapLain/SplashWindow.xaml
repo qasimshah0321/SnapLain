@@ -31,8 +31,8 @@
             </StackPanel>
 
             <DockPanel Grid.Row="1" Margin="28,0,28,12">
-                <TextBlock x:Name="StatusText" DockPanel.Dock="Right" Text="Starting…" FontSize="11.5" Foreground="#FF8A97AB"/>
-                <TextBlock x:Name="VersionText" FontSize="11.5" Foreground="#FF8A97AB"/>
+                <TextBlock x:Name="StatusText" DockPanel.Dock="Right" Text="Starting…" FontSize="11.5" Foreground="#FF5B6B82"/>
+                <TextBlock x:Name="VersionText" FontSize="11.5" Foreground="#FF5B6B82"/>
             </DockPanel>
 
             <!-- Progress shimmer: a brand-gradient segment sweeping along a thin track. -->

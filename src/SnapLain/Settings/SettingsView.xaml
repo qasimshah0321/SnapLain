@@ -21,7 +21,7 @@
                         <TextBlock DockPanel.Dock="Left" Text="Capture" Width="110" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
                         <Button DockPanel.Dock="Right" Content="Reset to default" Margin="8,0,0,0" Click="ResetShortcut_Click"
                                 Tag="Capture" ToolTip="Use Ctrl+Shift+X"/>
-                        <TextBox x:Name="ShortcutBox" Tag="Capture" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
+                        <TextBox x:Name="ShortcutBox" AutomationProperties.Name="Capture shortcut" Tag="Capture" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
                                  FontSize="14" FontWeight="SemiBold" Padding="12,7" IsUndoEnabled="False" ContextMenu="{x:Null}"
                                  ToolTip="Click, then press the keys you want"
                                  PreviewKeyDown="ShortcutBox_PreviewKeyDown" PreviewKeyUp="ShortcutBox_PreviewKeyUp"
@@ -31,7 +31,7 @@
                         <TextBlock DockPanel.Dock="Left" Text="Record screen" Width="110" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
                         <Button DockPanel.Dock="Right" Content="Reset to default" Margin="8,0,0,0" Click="ResetShortcut_Click"
                                 Tag="Record" ToolTip="Use Ctrl+Alt+R"/>
-                        <TextBox x:Name="RecordShortcutBox" Tag="Record" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
+                        <TextBox x:Name="RecordShortcutBox" AutomationProperties.Name="Record screen shortcut" Tag="Record" IsReadOnly="True" IsReadOnlyCaretVisible="False" Cursor="Hand"
                                  FontSize="14" FontWeight="SemiBold" Padding="12,7" IsUndoEnabled="False" ContextMenu="{x:Null}"
                                  ToolTip="Click, then press the keys you want"
                                  PreviewKeyDown="ShortcutBox_PreviewKeyDown" PreviewKeyUp="ShortcutBox_PreviewKeyUp"
@@ -81,7 +81,7 @@
                                     ToolTip="Retire this link (it stops working) and get a new one next time"/>
                             <Button x:Name="PersonalLinkCopy" DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Copy"
                                     Padding="12,6" Margin="8,0,0,0" Click="PersonalLinkCopy_Click"/>
-                            <TextBox x:Name="PersonalLinkText" IsReadOnly="True" Padding="10,7" VerticalContentAlignment="Center"/>
+                            <TextBox x:Name="PersonalLinkText" AutomationProperties.Name="Personal meeting link" IsReadOnly="True" Padding="10,7" VerticalContentAlignment="Center"/>
                         </DockPanel>
                     </StackPanel>
                     <CheckBox x:Name="AskToJoinToggle" Style="{StaticResource ToggleSwitch}" Margin="46,12,0,0"
@@ -279,7 +279,7 @@
                             <TextBlock x:Name="VideoDetail" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
                                        Text="Smoothness and file size"/>
                         </StackPanel>
-                        <WrapPanel VerticalAlignment="Center">
+                        <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Right">
                             <Button x:Name="FrameRateButton" Style="{StaticResource GhostButton}" Click="VideoChoice_Click" Tag="fps"
                                     Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                                     ToolTip="Frames a second: 60 makes scrolling and animation smoother">
@@ -289,7 +289,7 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="QualityButton" Style="{StaticResource GhostButton}" Click="VideoChoice_Click" Tag="quality"
-                                    Padding="8,4" Margin="0,0,6,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    Padding="8,4" Margin="0,0,0,4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                                     ToolTip="Higher quality keeps small text sharp; smaller files are quicker to send">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Quality: " Foreground="{StaticResource MutedBrush}"/>
@@ -322,7 +322,7 @@
                                 Click="DefaultFolder_Click"/>
                         <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Change…" Margin="8,0,0,0"
                                 Click="ChangeFolder_Click"/>
-                        <TextBox x:Name="FolderBox" IsReadOnly="True" IsReadOnlyCaretVisible="False" Padding="12,7"/>
+                        <TextBox x:Name="FolderBox" AutomationProperties.Name="Save captures to" IsReadOnly="True" IsReadOnlyCaretVisible="False" Padding="12,7"/>
                     </DockPanel>
                     <TextBlock x:Name="FolderStatus" Margin="2,9,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
@@ -394,7 +394,7 @@
             <!-- About -->
             <Border Style="{StaticResource SettingsCard}">
                 <DockPanel>
-                    <Border Style="{StaticResource CardIconTile}" Background="{StaticResource BrandGradient}" VerticalAlignment="Top"
+                    <Border Style="{StaticResource CardIconTile}" Background="{StaticResource RegionGradient}" VerticalAlignment="Top"
                             Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconMail}" Stroke="White" Width="17" Height="17"/>
                     </Border>
