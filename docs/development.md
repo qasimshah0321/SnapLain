@@ -269,7 +269,7 @@ src/SnapLain/
   Native/    P/Invoke declarations; MediaFoundation (Sink Writer) and CoreAudio (WASAPI) COM calls
 installer/   SnapLain.iss (Inno Setup script), build.ps1 (publish + compile the setup exe),
              msix/ + build-msix.ps1 (Microsoft Store package)
-docs/        Snagit study notes, .snag format notes, snag_dump.py
+docs/        developer notes, feature roadmap, Microsoft Store guide
 ```
 
 ## Roadmap
@@ -278,4 +278,3 @@ docs/        Snagit study notes, .snag format notes, snag_dump.py
 - Signed installer: `installer/build.ps1` signs when a certificate is set (see the top of the script); a certificate is needed
 - Interface in other languages
 - Callouts, stamps, cut-out edges, effects (border, shadow)
-- Read-only importer for `.snag` files (see `docs/snag-format.md`)
