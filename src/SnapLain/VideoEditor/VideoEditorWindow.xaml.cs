@@ -1618,7 +1618,7 @@ public partial class VideoEditorWindow : Window
     void RevealExport_Click(object sender, RoutedEventArgs e)
     {
         if (_exported is not null)
-            Process.Start("explorer.exe", $"/select,\"{_exported}\"");
+            Native.Explorer.ShowFile(_exported);
     }
 
     // ---- keyboard and closing -------------------------------------------------------------------------

@@ -969,7 +969,7 @@ public partial class MainWindow : Window
     void RevealItem_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is CaptureItem item)
-            Process.Start("explorer.exe", $"/select,\"{item.Path}\"");
+            Native.Explorer.ShowFile(item.Path);
     }
 
     void OpenFolder_Click(object sender, RoutedEventArgs e) => OpenCaptureFolder();
@@ -979,7 +979,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(CaptureLibrary.Folder);
-            Process.Start("explorer.exe", $"\"{CaptureLibrary.Folder}\"");
+            Native.Explorer.OpenFolder(CaptureLibrary.Folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

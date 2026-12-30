@@ -164,7 +164,7 @@ public static class Meetings
             catch (System.ComponentModel.Win32Exception)
             {
                 // No calendar app for .ics files: show the file to attach or import instead.
-                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file}\"");
+                Native.Explorer.ShowFile(file);
                 opened = false;
             }
             main.Notify("Meeting planned",

@@ -26,6 +26,8 @@
             <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                 <TextBlock FontSize="22" FontWeight="SemiBold">
                     <Run Text="Snap"/><Run Text="Lain" Foreground="{StaticResource SkyBrush}"/>
+                    <Run Text="{Binding Source={x:Static settings:UpdateService.CurrentText}, StringFormat=v{0}, Mode=OneTime}"
+                         FontSize="12" FontWeight="Normal" Foreground="{StaticResource MutedBrush}"/>
                 </TextBlock>
                 <TextBlock x:Name="HotkeyText" Foreground="{StaticResource MutedBrush}" Margin="0,1,0,0"
                            Text="Press Ctrl+Shift+X anywhere to capture"/>

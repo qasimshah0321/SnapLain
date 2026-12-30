@@ -29,6 +29,9 @@ public static class UpdateService
     // Before the client: static fields are set up in this order, and the client's user agent names the version.
     public static Version Current { get; } = Normalize(Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0));
 
+    /// <summary>The running version as shown in the app, such as "0.16.2".</summary>
+    public static string CurrentText { get; } = Current.ToString(3);
+
     internal static HttpClient Http { get; set; } = CreateClient();
 
     static HttpClient CreateClient()

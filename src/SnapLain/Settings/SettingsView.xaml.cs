@@ -520,7 +520,8 @@ public partial class SettingsView : UserControl
         _showingUpdates = true;
         AutoUpdateToggle.IsChecked = AppSettings.Current.CheckForUpdates;
         _showingUpdates = false;
-        string version = UpdateService.Current.ToString(3);
+        string version = UpdateService.CurrentText;
+        AboutVersion.Text = $"Version {version}";
         if (!UpdateService.CanUpdate)
         {
             AutoUpdateToggle.IsEnabled = CheckUpdatesButton.IsEnabled = false;

@@ -22,7 +22,8 @@ sealed class TrayIcon : IDisposable
     readonly MenuItem _recordItem;
     readonly MenuItem _delayedItem;
     readonly MenuItem _repeatItem;
-    string _hoverText = "SnapLain";
+    static readonly string Name = $"SnapLain {Settings.UpdateService.CurrentText}";
+    string _hoverText = Name;
 
     public TrayIcon(MainWindow main)
     {
@@ -86,7 +87,7 @@ sealed class TrayIcon : IDisposable
     /// <summary>Shows the shortcuts in the hover text and on the menu's Capture and Record items.</summary>
     public void SetHotkey(string? capture, string? record)
     {
-        _icon.Text = _hoverText = capture is null ? "SnapLain" : $"SnapLain — {capture} to capture";
+        _icon.Text = _hoverText = capture is null ? Name : $"{Name} — {capture} to capture";
         _captureItem.InputGestureText = capture ?? "";
         _recordItem.InputGestureText = record ?? "";
     }
@@ -96,7 +97,7 @@ sealed class TrayIcon : IDisposable
     {
         _recordItem.Header = recording ? "Stop recording" : "Record screen";
         ((Path)_recordItem.Icon).Data = (System.Windows.Media.Geometry)Application.Current.FindResource(recording ? "IconStop" : "IconRecord");
-        _icon.Text = recording ? "SnapLain — recording" : _hoverText;
+        _icon.Text = recording ? $"{Name} — recording" : _hoverText;
     }
 
     public void ShowNotification(string title, string text) =>
