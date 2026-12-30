@@ -245,12 +245,19 @@ public partial class CaptureOverlay : Window
         CrossV.Margin = new Thickness(cx, 0, 0, 0);
 
         // Below-right of the pointer, flipped to the other side near the screen's edges.
-        Loupe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var size = Loupe.DesiredSize;
+        var size = SizeOf(Loupe);
         const double gap = 22;
         double left = p.X + gap + size.Width > ActualWidth ? p.X - gap - size.Width : p.X + gap;
         double top = p.Y + gap + size.Height > ActualHeight ? p.Y - gap - size.Height : p.Y + gap;
         Loupe.Margin = new Thickness(Math.Max(0, left), Math.Max(0, top), 0, 0);
+    }
+
+    /// <summary>The element's own size. Its margin, which holds where it was last put, counts in DesiredSize, so that's cleared first.</summary>
+    static Size SizeOf(FrameworkElement element)
+    {
+        element.Margin = default;
+        element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return element.DesiredSize;
     }
 
     void OnMouseMove(object sender, MouseEventArgs e)
@@ -304,8 +311,7 @@ public partial class CaptureOverlay : Window
     void PlaceRecordBar()
     {
         RecordBar.Visibility = Visibility.Visible;
-        RecordBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var bar = RecordBar.DesiredSize;
+        var bar = SizeOf(RecordBar);
         double s = Scale;
         var dip = new Rect(_selection.X / s, _selection.Y / s, _selection.Width / s, _selection.Height / s);
         const double gap = 10;
