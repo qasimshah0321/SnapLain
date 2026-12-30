@@ -310,6 +310,3 @@ with Windows**, and the daily **update check**.
 ## Requirements
 - Windows 10 or Windows 11, 64-bit
 - Nothing else: the .NET runtime is included in every package
-
-## For developers
-Building SnapLain, the project file format and the code layout: [docs/development.md](docs/development.md).
