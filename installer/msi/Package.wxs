@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SnapLain MSI: installs for all users into Program Files\SnapLain. The app is published self-contained,
-     so the .NET 8 runtime is inside the package and the PC doesn't need .NET installed. -->
+     so the .NET 10 runtime is inside the package and the PC doesn't need .NET installed. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
@@ -21,8 +21,8 @@
 
     <Icon Id="SnapLainIcon" SourceFile="$(AssetsDir)\snaplain.ico" />
     <Property Id="ARPPRODUCTICON" Value="SnapLainIcon" />
-    <Property Id="ARPHELPLINK" Value="https://github.com/qasimshah0321/SnapLain/issues" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/qasimshah0321/SnapLain" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/qasimshah0321/Setups/issues" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/qasimshah0321/Setups/tree/main/SnapLain" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="SnapLain" />

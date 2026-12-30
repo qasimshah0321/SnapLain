@@ -44,8 +44,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Meetings: the Daily API key that live meetings run on. -->
-            <Border Style="{StaticResource SettingsCard}">
+            <!-- Meetings: the Daily API key that live meetings run on. Shown when Meetings.Enabled. -->
+            <Border x:Name="MeetingsCard" Style="{StaticResource SettingsCard}">
                 <StackPanel>
                     <DockPanel>
                         <Border Style="{StaticResource CardIconTile}" Background="{StaticResource BrandGradient}"
@@ -67,7 +67,7 @@
                                      ToolTip="Your Daily API key: dashboard.daily.co › Developers › API key"/>
                     </DockPanel>
                     <TextBlock Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap">
-                        <Hyperlink NavigateUri="https://dashboard.daily.co/" RequestNavigate="MeetingDashboard_Navigate">Get a free Daily account and API key</Hyperlink>
+                        <Hyperlink NavigateUri="https://dashboard.daily.co/" RequestNavigate="Link_Navigate">Get a free Daily account and API key</Hyperlink>
                         <Run Text="  ·  the key is kept encrypted on this PC and only sent to Daily." Foreground="{StaticResource FaintBrush}"/>
                     </TextBlock>
                     <TextBlock x:Name="MeetingStatus" Margin="46,8,0,0" FontSize="12" TextWrapping="Wrap"/>
@@ -387,6 +387,26 @@
                                    Text="Closing this window keeps SnapLain in the notification area next to the clock, with your shortcut still active. Click the icon to reopen SnapLain; right-click it to capture or to exit."/>
                         <TextBlock Foreground="{StaticResource FaintBrush}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Don't see the icon? Windows may have tucked it under the ^ arrow. Drag it next to the clock, or turn SnapLain on in Windows Settings › Personalization › Taskbar › Other system tray icons."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- About -->
+            <Border Style="{StaticResource SettingsCard}">
+                <DockPanel>
+                    <Border Style="{StaticResource CardIconTile}" Background="{StaticResource BrandGradient}" VerticalAlignment="Top"
+                            Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconMail}" Stroke="White" Width="17" Height="17"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="About SnapLain" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock Text="Made by Syed Muhammad Qasim" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap">
+                            Email: <Hyperlink NavigateUri="mailto:qasimshah33@hotmail.com" RequestNavigate="Link_Navigate">qasimshah33@hotmail.com</Hyperlink>
+                        </TextBlock>
+                        <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap">
+                            Phone: <Hyperlink NavigateUri="tel:+923344394026" RequestNavigate="Link_Navigate">+923344394026</Hyperlink>
+                        </TextBlock>
                     </StackPanel>
                 </DockPanel>
             </Border>

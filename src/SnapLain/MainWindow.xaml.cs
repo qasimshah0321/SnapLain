@@ -62,8 +62,11 @@ public partial class MainWindow : Window
         CaptureLibrary.Changed += () => _ = RefreshCapturesAsync();
         Activated += (_, _) => _ = RefreshCapturesAsync();
         PinWindow.EditRequested += image => new EditorWindow(new SnapDocument(image), capturedAt: DateTime.Now).Show();
-        // Eight capture cards in one row when there's room, two rows of four in a narrow window.
-        CapturesPage.SizeChanged += (_, e) => CaptureCards.Columns = e.NewSize.Width < 760 ? 4 : 8;
+        // The capture cards are in one row when there's room, two rows of four in a narrow window.
+        int cards = Meetings.Meetings.Enabled ? 8 : 7;
+        MeetingCard.Visibility = Meetings.Meetings.Enabled ? Visibility.Visible : Visibility.Collapsed;
+        CaptureCards.Columns = cards;
+        CapturesPage.SizeChanged += (_, e) => CaptureCards.Columns = e.NewSize.Width < 760 ? 4 : cards;
         _ = CheckForUpdatesLaterAsync();
     }
 
@@ -82,7 +85,7 @@ public partial class MainWindow : Window
                 Notify($"SnapLain {update.Version.ToString(3)} is available", "Open Settings › Updates to download and install it.");
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException
-                                       or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+                                       or InvalidDataException or IOException)
         {
         }
     }

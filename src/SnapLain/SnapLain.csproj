@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The Windows 10 SDK projection provides the Windows share panel (DataTransferManager). -->
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <!-- WinForms only for the notification-area icon (NotifyIcon); keep its namespaces out of implicit usings. -->
@@ -18,7 +18,13 @@
     <ApplicationIcon>Assets\snaplain.ico</ApplicationIcon>
     <RootNamespace>SnapLain</RootNamespace>
     <AssemblyName>SnapLain</AssemblyName>
-    <Version>0.15.0</Version>
+    <Version>0.16.0</Version>
+    <!-- The .NET patch shipped inside the setup. Windows Update doesn't reach it: raise it for every release. -->
+    <ShippedRuntimeVersion>10.0.16</ShippedRuntimeVersion>
+    <Authors>Syed Muhammad Qasim</Authors>
+    <Company>Syed Muhammad Qasim</Company>
+    <Product>SnapLain</Product>
+    <Copyright>Copyright (c) 2026 Syed Muhammad Qasim</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,10 +34,9 @@
 
   <ItemGroup>
     <!-- Windows' own offline speech recognition, for captions in the video editor (Microsoft, MIT licence). -->
-    <PackageReference Include="System.Speech" Version="8.0.0" />
-    <!-- Meetings: Daily's call page shown in the Edge (Chromium) engine built into Windows, and the API key kept encrypted. -->
+    <PackageReference Include="System.Speech" Version="10.0.16" />
+    <!-- Meetings: Daily's call page shown in the Edge (Chromium) engine built into Windows. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,4 +50,13 @@
   <ItemGroup>
     <Content Include="Meetings\Web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Ships ShippedRuntimeVersion rather than the patch this SDK happens to know about. -->
+  <Target Name="PinRuntime" BeforeTargets="ProcessFrameworkReferences">
+    <ItemGroup>
+      <KnownFrameworkReference Condition="'%(KnownFrameworkReference.TargetFramework)' == 'net10.0' and ('%(KnownFrameworkReference.RuntimeFrameworkName)' == 'Microsoft.NETCore.App' or '%(KnownFrameworkReference.RuntimeFrameworkName)' == 'Microsoft.WindowsDesktop.App')">
+        <LatestRuntimeFrameworkVersion>$(ShippedRuntimeVersion)</LatestRuntimeFrameworkVersion>
+      </KnownFrameworkReference>
+    </ItemGroup>
+  </Target>
 </Project>

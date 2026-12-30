@@ -25,6 +25,9 @@ public static class ProjectFile
     // version, so older SnapLain builds open them.
     const int FormatVersion = 3;
 
+    // Far beyond any real capture; they stop a crafted file from using up the memory.
+    const long LargestEntry = 512L << 20, MostPixels = 300_000_000;
+
     static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -63,6 +66,8 @@ public static class ProjectFile
         using (var stream = imageEntry.Open())
             image = LoadBitmap(stream);
 
+        if (jsonEntry.Length > LargestEntry)
+            throw new InvalidDataException("The markup is too big.");
         Payload payload;
         using (var stream = jsonEntry.Open())
             payload = JsonSerializer.Deserialize<Payload>(stream, JsonOptions) ?? new Payload();
@@ -70,12 +75,30 @@ public static class ProjectFile
             throw new InvalidDataException($"File format version {payload.Version} is newer than this SnapLain supports.");
 
         var doc = new SnapDocument(image) { NextStep = payload.NextStep };
+        if (payload.Annotations is null || payload.Annotations.Contains(null!))
+            throw new InvalidDataException("The markup is damaged.");
         doc.Annotations.AddRange(payload.Annotations);
+        // Draw it once here, so markup that can't be drawn is reported instead of closing SnapLain later.
+        using (var dc = new DrawingVisual().RenderOpen())
+            doc.Render(dc, 1.0);
         return doc;
     }
 
     /// <summary>Opens a .snaplain (or legacy .pixora or .snapit) project or any WIC-readable image.</summary>
+    /// <remarks>A damaged or hostile file throws InvalidDataException, whatever is wrong inside it.</remarks>
     public static SnapDocument Open(string path)
+    {
+        try
+        {
+            return OpenCore(path);
+        }
+        catch (Exception ex) when (ex is not (IOException or InvalidDataException or NotSupportedException or JsonException or UnauthorizedAccessException))
+        {
+            throw new InvalidDataException("The file is damaged, or too big to open.", ex);
+        }
+    }
+
+    static SnapDocument OpenCore(string path)
     {
         if (IsProject(path))
             return Load(path);
@@ -113,7 +136,18 @@ public static class ProjectFile
     {
         // Copy first: ZIP entry streams aren't seekable, and OnLoad lets the file close immediately.
         var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
+        var chunk = new byte[81920];
+        for (int read; (read = stream.Read(chunk)) > 0;)
+        {
+            if (buffer.Length + read > LargestEntry)
+                throw new InvalidDataException("The picture is too big.");
+            buffer.Write(chunk, 0, read);
+        }
+        buffer.Position = 0;
+        // The size is in the header: check it before the pixels are unpacked, as a tiny file can claim a huge picture.
+        var header = BitmapDecoder.Create(buffer, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        if ((long)header.PixelWidth * header.PixelHeight > MostPixels)
+            throw new InvalidDataException("The picture is too big.");
         buffer.Position = 0;
         var image = new BitmapImage();
         image.BeginInit();

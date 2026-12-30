@@ -177,7 +177,8 @@ public static unsafe class VideoExporter
     {
         int stride = reader.Stride;
         byte* data = (byte*)sample.Data;
-        if (sample.Length < Math.Abs(stride) * reader.Height)
+        if (width > reader.Width || height > reader.Height || Math.Abs((long)stride) < reader.Width * 4L
+            || sample.Length < Math.Abs((long)stride) * reader.Height)
             throw new InvalidDataException("A video frame is smaller than its size says.");
         for (int y = 0; y < height; y++)
         {
@@ -338,6 +339,9 @@ public sealed unsafe class VideoReader : IDisposable
         }
     }
 
+    /// <summary>The widest or tallest video that's read (8K is 7680 × 4320); a frame of it still fits an int in bytes.</summary>
+    const int MaxSide = 16384;
+
     public int Width { get; private set; }
     public int Height { get; private set; }
 
@@ -357,6 +361,9 @@ public sealed unsafe class VideoReader : IDisposable
             ulong size = GetUInt64(native, MF_MT_FRAME_SIZE) ?? throw new InvalidDataException("The video has no frame size.");
             Width = (int)(size >> 32);
             Height = (int)(size & 0xFFFFFFFF);
+            // Frames are copied with these sizes, so refuse any whose byte count wouldn't fit.
+            if (Width is < 2 or > MaxSide || Height is < 2 or > MaxSide)
+                throw new InvalidDataException("The video's picture size isn't supported.");
             if (GetUInt64(native, MF_MT_FRAME_RATE) is ulong rate && (uint)rate > 0)
                 FramesPerSecond = Math.Clamp((int)Math.Round((double)(rate >> 32) / (uint)rate), 1, 120);
 

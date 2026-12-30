@@ -14,6 +14,7 @@ public partial class App : Application
     Mutex? _instance;
     bool _ownsInstance;
     EventWaitHandle? _showSignal;
+    System.Windows.Threading.DispatcherTimer? _tidy;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -38,6 +39,10 @@ public partial class App : Application
 
         IO.CaptureLibrary.MigrateLegacyFolder();
         StartupRegistration.RefreshPath();
+        Sharing.ShareService.DeleteOldTempFiles();
+        _tidy = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+        _tidy.Tick += (_, _) => Sharing.ShareService.DeleteOldTempFiles();
+        _tidy.Start();
 
         // The app runs until Exit is chosen from the tray (ShutdownMode is OnExplicitShutdown).
         MainWindow main;

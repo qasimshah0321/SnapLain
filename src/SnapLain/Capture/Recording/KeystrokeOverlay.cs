@@ -18,7 +18,7 @@ public sealed class KeystrokeOverlay : IDisposable
     public static readonly TimeSpan ShowTime = TimeSpan.FromMilliseconds(1600);
     static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(300);
 
-    const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+    const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_RCONTROL = 0xA3, VK_RMENU = 0xA5;
 
     readonly int _width, _height;
     readonly Func<TimeSpan> _clock;
@@ -50,6 +50,9 @@ public sealed class KeystrokeOverlay : IDisposable
     {
         if (_paused())
             return;
+        // AltGr reaches programs as Ctrl + right Alt, but it types characters (@, €, {), so it isn't a shortcut.
+        if (TypesText(key) && KeyboardHook.IsDown(VK_RMENU) && KeyboardHook.IsDown(VK_CONTROL) && !KeyboardHook.IsDown(VK_RCONTROL))
+            return;
         string? label = Label(key, KeyboardHook.IsDown(VK_CONTROL), KeyboardHook.IsDown(VK_MENU), KeyboardHook.IsDown(VK_SHIFT),
             KeyboardHook.IsDown(VK_LWIN) || KeyboardHook.IsDown(VK_RWIN), KeyboardHook.CharOf);
         if (label is null)
@@ -76,8 +79,7 @@ public sealed class KeystrokeOverlay : IDisposable
         if (name is null)
             return null;
         bool shortcut = ctrl || alt || win;
-        bool typesText = key is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE2 or 0x20;
-        if (!shortcut && typesText)
+        if (!shortcut && TypesText(key))
             return null;
         if (!shortcut && key == 0x08)
             return null; // Backspace alone is part of typing
@@ -89,6 +91,9 @@ public sealed class KeystrokeOverlay : IDisposable
         parts.Add(name);
         return string.Join(" + ", parts);
     }
+
+    static bool TypesText(int key) =>
+        key is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE2 or 0x20;
 
     static string? Name(int key, Func<int, char>? charOf) => key switch
     {

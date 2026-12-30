@@ -77,7 +77,7 @@ without you choosing to.
 - **Microsoft Store version:** SnapLain makes no other internet connections of its own. The Microsoft Store delivers
   updates, under [Microsoft's Privacy Statement](https://privacy.microsoft.com/privacystatement).
 - **MSI version:** SnapLain makes no other internet connections of its own. It's updated by installing a newer MSI.
-- **Setup (.exe) version from our website or GitHub:** about once a day, SnapLain asks GitHub's public releases API whether a newer version
+- **Setup (.exe) version from our website or GitHub:** about once a day, SnapLain reads a small file on GitHub that says whether a newer version
   exists. The request includes only the SnapLain version number. As with any web request, GitHub can see your IP
   address, which is covered by [GitHub's Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
   You can turn this check off in Settings.
@@ -106,4 +106,4 @@ ships. The current version is always available on the
 ## Contact
 
 For privacy questions or requests, open an issue on
-[SnapLain's support page](https://github.com/qasimshah0321/SnapLain/issues).
+[SnapLain's support page](https://github.com/qasimshah0321/Setups/issues).

@@ -16,6 +16,7 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        MeetingsCard.Visibility = Meetings.Meetings.Enabled ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) => Refresh();
         CaptureLibrary.Changed += () => Dispatcher.Invoke(ShowFolder);
         _meterTimer.Tick += (_, _) => UpdateMeters();
@@ -335,7 +336,7 @@ public partial class SettingsView : UserControl
         ShowMeetingKey();
     }
 
-    void MeetingDashboard_Navigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    void Link_Navigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
         try
         {
@@ -559,10 +560,13 @@ public partial class SettingsView : UserControl
             if (await UpdateService.CheckAsync() is null)
                 SetStatus(UpdateStatus, $"You have the latest version ({UpdateService.Current.ToString(3)}).", warning: false);
         }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException
-                                       or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (InvalidDataException ex)
         {
-            SetStatus(UpdateStatus, "Couldn't reach GitHub to check for updates. Check your internet connection and try again.", warning: true);
+            SetStatus(UpdateStatus, $"{ex.Message} Nothing was installed.", warning: true);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException)
+        {
+            SetStatus(UpdateStatus, "Couldn't check for updates. Check your internet connection and try again later.", warning: true);
         }
         finally
         {

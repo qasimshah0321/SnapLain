@@ -928,6 +928,8 @@ public partial class EditorWindow : Window
             OpenFile(dialog.FileName, this);
     }
 
+    bool _toldAboutOriginal; // that a project keeps what's under pixelated areas
+
     void Save_Click(object sender, RoutedEventArgs e) => Save();
 
     /// <param name="saveAs">Always ask where to save, even for a project that already has a file.</param>
@@ -958,6 +960,12 @@ public partial class EditorWindow : Window
         _projectPath = path;
         _dirty = false;
         UpdateChrome();
+        if (!_toldAboutOriginal && _document.Annotations.Any(a => a is PixelateAnnotation))
+        {
+            _toldAboutOriginal = true;
+            MessageBox.Show(this, "This project keeps the original picture, so anyone you send it to can remove the pixelated areas.\n\n" +
+                "To share it with them hidden, use Export.", "SnapLain", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
         return true;
     }
 

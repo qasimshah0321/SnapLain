@@ -1,6 +1,6 @@
 ; Inno Setup script for SnapLain. Build it with installer\build.ps1, which publishes the app first
 ; and passes the version from the project file; compiling this file on its own needs both.
-; Both setups carry the .NET 8 runtime (self-contained publish), so they need no prerequisite.
+; Both setups carry the .NET 10 runtime (self-contained publish), so they need no prerequisite.
 ; build.ps1 -Store defines StoreBuild: the setup for a Microsoft Store MSI/EXE submission. It installs for all
 ; users only, so it installs silently with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- and registers in HKLM's Add or remove programs.
 
@@ -17,9 +17,17 @@ AppId={{6F3C2E1A-8B4D-4C7E-9A52-3D1F0B7E64A9}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
+#ifdef StoreBuild
+; Kept as submitted to the Microsoft Store.
 AppPublisher=SnapLain
-AppPublisherURL=https://github.com/qasimshah0321/SnapLain
-AppSupportURL=https://github.com/qasimshah0321/SnapLain/issues
+#else
+AppPublisher=Syed Muhammad Qasim
+AppContact=Syed Muhammad Qasim, qasimshah33@hotmail.com
+AppSupportPhone=+923344394026
+#endif
+AppCopyright=Copyright (c) 2026 Syed Muhammad Qasim
+AppPublisherURL=https://github.com/qasimshah0321/Setups/tree/main/SnapLain
+AppSupportURL=https://github.com/qasimshah0321/Setups/issues
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
@@ -70,6 +78,10 @@ Name: "startup"; Description: "Start SnapLain when I sign in to Windows (runs in
 ; copied straight after.
 Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\createdump.exe"
+#ifndef StoreBuild
+; Left by an MSI install in the same folder; it would keep the update check off for this setup's install.
+Type: files; Name: "{app}\InstalledByMsi.txt"
+#endif
 ; An upgrade from before the rename: the app's old files and shortcuts.
 Type: files; Name: "{app}\Pixora.exe"
 Type: files; Name: "{app}\Pixora.deps.json"

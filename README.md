@@ -1,6 +1,6 @@
 # SnapLain
 
-A small Windows screen-capture, screen-recording, video-editing and annotation tool (C# / WPF / .NET 8).
+A small Windows screen-capture, screen-recording, video-editing and annotation tool (C# / WPF / .NET 10).
 Its feature set is modelled on a study of Snagit 13 (`docs/snagit13-analysis.md`), but all code is original.
 
 ## Screenshots
@@ -21,7 +21,7 @@ start and end with the yellow grips, then **Export video** to save a new MP4.
 
 ![SnapLain video editor](screenshots/VideoEditor.png)
 
-**Meetings**: start a live meeting, send the link, and people join from any browser: cameras, sound, screen
+**Meetings** (hidden since 0.16.0): start a live meeting, send the link, and people join from any browser: cameras, sound, screen
 sharing and chat, like Zoom or Loom. Record the meeting with one click; it lands in Recent captures, ready for the
 video editor.
 
@@ -138,6 +138,9 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
   only what changed is stored, so screen recordings stay small
 
 **Meetings** (main window › **Meeting**, or the tray)
+
+> Hidden since 0.16.0. Set `Enabled` to `true` in `src/SnapLain/Meetings/Meetings.cs` to bring meetings back.
+
 - **Start a meeting**: SnapLain makes a meeting room and copies its **invite link**; paste it to anyone. They open
   it in any browser (no install) and join with camera and microphone
 - The meeting header shows at a glance: **Live** with the running time, **how many people** are in, **REC** while
@@ -186,9 +189,9 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - Save location for captures, with an offer to move existing captures to the new folder
 - Start with Windows: SnapLain starts in the notification area at sign-in (no splash, no window), via the per-user
   Run key; switching it off in Windows Settings › Apps › Startup is respected
-- Updates: once a day SnapLain asks GitHub's public releases API whether a newer version is out (nothing about the user
-  or the PC is sent), says so from the tray, and **Download and install** fetches the setup from the release and runs
-  it. Off switch and **Check now** in Settings; the Microsoft Store package is updated by the Store instead
+- Updates: once a day SnapLain reads a signed `update.json` on GitHub to see whether a newer version is out (nothing about the user
+  or the PC is sent), says so from the tray, and **Download and install** fetches the setup, checks it against the
+  signature and runs it. Off switch and **Check now** in Settings; the Microsoft Store package is updated by the Store instead
 
 **Capture history**
 - Every capture is kept automatically in `Pictures\SnapLain Screenshots` (or the folder chosen in Settings) as `SnapLain_yyyy-MM-dd_HH-mm-ss.png`
@@ -258,13 +261,13 @@ The UI palette follows the logo: brand blue `#1E88E5` → sky `#3AC1F1`, with or
 
 ## Install
 
-Download [`installer/SnapLain-Setup-0.15.0.zip`](https://github.com/qasimshah0321/SnapLain/raw/main/installer/SnapLain-Setup-0.15.0.zip) (about 50 MB), unzip it and run `SnapLain-Setup-0.15.0.exe`. It installs for the current user without an admin prompt
+Download `SnapLain-Setup-0.16.0.exe` from the [Setups repository](https://github.com/qasimshah0321/Setups/tree/main/SnapLain) (about 50 MB) and run it. It installs for the current user without an admin prompt
 (choose "Install for all users" on the first page to put it in Program Files instead), adds a Start menu
-shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. The .NET 8 runtime is
+shortcut, and can optionally add a desktop shortcut and start SnapLain when you sign in. The .NET 10 runtime is
 included, so nothing else needs installing or downloading.
 Uninstall from Settings › Apps; your captures and settings are kept.
 
-To build the installer (needs the .NET 8 SDK and Inno Setup 6, `winget install JRSoftware.InnoSetup`):
+To build the installer (needs the .NET 10 SDK and Inno Setup 6, `winget install JRSoftware.InnoSetup`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
@@ -291,7 +294,7 @@ dotnet build SnapLain.sln -c Release
 dotnet run --project src/SnapLain
 ```
 
-Requires the .NET 8 SDK on Windows 10 or later.
+Requires the .NET 10 SDK on Windows 10 or later.
 
 ## `.snaplain` format
 

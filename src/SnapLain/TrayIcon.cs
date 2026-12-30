@@ -46,10 +46,6 @@ sealed class TrayIcon : IDisposable
                 _recordItem,
                 Item("Record the camera only", "IconCamera", main.RecordCameraOnly),
                 Item("Record sound only", "IconMic", main.RecordSoundOnly),
-                Item("Start a meeting", "IconCamera", main.StartMeeting),
-                Item("Start my personal meeting", "IconLink", main.StartPersonalMeeting),
-                Item("Schedule a meeting…", "IconCalendar", main.ScheduleMeeting),
-                Item("Join a meeting…", "IconChat", main.JoinMeeting),
                 new Separator(),
                 Item("Open SnapLain", "IconImage", () => main.ShowFromTray()),
                 Item("Open screenshots folder", "IconFolder", main.OpenCaptureFolder),
@@ -58,6 +54,14 @@ sealed class TrayIcon : IDisposable
                 Item("Exit SnapLain", "IconPower", main.ExitApplication),
             },
         };
+        if (Meetings.Meetings.Enabled)
+        {
+            int at = _menu.Items.IndexOf(_menu.Items.OfType<Separator>().First());
+            _menu.Items.Insert(at++, Item("Start a meeting", "IconCamera", main.StartMeeting));
+            _menu.Items.Insert(at++, Item("Start my personal meeting", "IconLink", main.StartPersonalMeeting));
+            _menu.Items.Insert(at++, Item("Schedule a meeting…", "IconCalendar", main.ScheduleMeeting));
+            _menu.Items.Insert(at, Item("Join a meeting…", "IconChat", main.JoinMeeting));
+        }
         // A tray menu only closes on an outside click if its window is in the foreground.
         _menu.Opened += (_, _) =>
         {

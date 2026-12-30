@@ -1,4 +1,4 @@
-# Builds installer\Output\SnapLain-<version>-x64.msi: publishes SnapLain self-contained for x64 (so the .NET 8
+# Builds installer\Output\SnapLain-<version>-x64.msi: publishes SnapLain self-contained for x64 (so the .NET 10
 # runtime is inside the MSI and the PC needs nothing installed first) and packs it with WiX Toolset 5, which
 # dotnet restores from NuGet on the first build.
 #   powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1

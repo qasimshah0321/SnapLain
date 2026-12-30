@@ -8,6 +8,10 @@ namespace SnapLain.Meetings;
 /// <summary>Starting and joining meetings, one at a time, from the main window and the tray.</summary>
 public static class Meetings
 {
+    /// <summary>Whether meetings are offered in the main window, the tray and Settings. Hidden for now; set to true to
+    /// bring them back. A saved API key and personal link are kept either way.</summary>
+    public static readonly bool Enabled = false;
+
     static MeetingWindow? _open;
     static bool _starting;
 

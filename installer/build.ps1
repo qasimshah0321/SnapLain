@@ -1,4 +1,4 @@
-# Builds installer\Output\SnapLain-Setup-<version>.exe: publishes SnapLain self-contained for x64 (the .NET 8
+# Builds installer\Output\SnapLain-Setup-<version>.exe: publishes SnapLain self-contained for x64 (the .NET 10
 # runtime ships inside the setup, about 50 MB, so nothing is downloaded and no admin prompt is needed for .NET)
 # and compiles SnapLain.iss with Inno Setup 6.
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1
@@ -10,6 +10,9 @@
 # Set ONE of these before building; the password is read from the environment only, never written anywhere:
 #   $env:SNAPLAIN_SIGN_PFX = "C:\certs\snaplain.pfx"; $env:SNAPLAIN_SIGN_PASSWORD = "..."   (a certificate file)
 #   $env:SNAPLAIN_SIGN_THUMBPRINT = "AB12..."   (a certificate in your Windows store, e.g. on a hardware token)
+# Updates: the build also writes Output\update.json, signed with the update key of this Windows user (tools\UpdateSigner).
+# Publish it together with the setup in the Setups repository's SnapLain folder; installed copies only trust that key.
+#
 # SnapLain.exe and SnapLain.dll are signed before packing, then the setup itself. signtool comes with the
 # Windows SDK (winget install Microsoft.WindowsSDK.10.0.26100); -NoSign skips signing even when set.
 param([switch]$Store, [switch]$NoSign)
@@ -77,4 +80,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compile failed' }
 $setup = Join-Path $PSScriptRoot "Output\SnapLain-Setup-$version$(if ($Store) { '-Store' }).exe"
 Invoke-Sign @($setup)
 if (-not $signing) { Write-Host 'Unsigned build (no SNAPLAIN_SIGN_PFX or SNAPLAIN_SIGN_THUMBPRINT set).' -ForegroundColor Yellow }
+if (-not $Store) {
+    # Last, as signing the setup changes it.
+    & $dotnet run --project (Join-Path $root 'tools\UpdateSigner') -c Release -- sign $setup $version (Join-Path $PSScriptRoot 'Output\update.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Signing update.json failed. Restore the update key: dotnet run --project tools\UpdateSigner -- restore <backup.pem>' }
+}
 Get-Item $setup

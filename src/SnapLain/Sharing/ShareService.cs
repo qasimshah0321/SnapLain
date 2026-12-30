@@ -82,16 +82,35 @@ public static class ShareService
 
     // ---- files for other apps ------------------------------------------------------------------
 
+    static readonly string ShareFolder = Path.Combine(Path.GetTempPath(), "SnapLain", "Share");
+
+    /// <summary>
+    /// Deletes shared pictures more than a day old, so private captures don't stay in the temporary folder. Runs when
+    /// SnapLain starts, every few hours after that, and with each share.
+    /// </summary>
+    public static void DeleteOldTempFiles()
+    {
+        try
+        {
+            if (!Directory.Exists(ShareFolder))
+                return;
+            foreach (var old in new DirectoryInfo(ShareFolder).EnumerateFiles().Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)))
+            {
+                try { old.Delete(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // still attached to an open email; try again next time
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <summary>Writes the image to a temporary PNG named after the capture, for apps that take a file.</summary>
     public static string WriteTempFile(BitmapSource image, string name)
     {
-        string folder = Path.Combine(Path.GetTempPath(), "SnapLain", "Share");
+        string folder = ShareFolder;
         Directory.CreateDirectory(folder);
-        foreach (var old in new DirectoryInfo(folder).EnumerateFiles().Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)))
-        {
-            try { old.Delete(); }
-            catch (IOException) { } // still attached to an open email; try again next time
-        }
+        DeleteOldTempFiles();
 
         string stem = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
         for (int n = 1; ; n++)

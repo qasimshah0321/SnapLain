@@ -423,7 +423,7 @@ public sealed class CameraBackgroundEffect : ICameraFrames
 
     static void FlipRows(byte[] pixels, int width, int height)
     {
-        var span = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(pixels);
+        var span = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
         for (int y = 0; y < height; y++)
             span.Slice(y * width, width).Reverse();
     }
