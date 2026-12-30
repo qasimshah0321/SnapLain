@@ -21,10 +21,6 @@ start and end with the yellow grips, then **Export video** to save a new MP4.
 
 ![SnapLain video editor](screenshots/VideoEditor.png)
 
-**Meetings** (hidden since 0.16.0): start a live meeting, send the link, and people join from any browser: cameras, sound, screen
-sharing and chat, like Zoom or Loom. Record the meeting with one click; it lands in Recent captures, ready for the
-video editor.
-
 **Camera in recordings**: turn on **Camera** in Settings › Screen recording and your webcam joins the video in a
 rounded (or round) bubble. Drag it where you want while recording; here a finished recording is open in the video editor.
 
@@ -136,43 +132,6 @@ rounded (or round) bubble. Drag it where you want while recording; here a finish
 - **Export GIF**: the edited video (trim, cuts, zooms and text) as an animated GIF that loops, Small (480 px), Medium (800 px),
   Large (1280 px) or full size, at 12 frames a second and without sound. Each frame has its own 255-colour palette and
   only what changed is stored, so screen recordings stay small
-
-**Meetings** (main window › **Meeting**, or the tray)
-
-> Hidden since 0.16.0. Set `Enabled` to `true` in `src/SnapLain/Meetings/Meetings.cs` to bring meetings back.
-
-- **Start a meeting**: SnapLain makes a meeting room and copies its **invite link**; paste it to anyone. They open
-  it in any browser (no install) and join with camera and microphone
-- The meeting header shows at a glance: **Live** with the running time, **how many people** are in, **REC** while
-  recording, and when the meeting ends. People joining and leaving, and new chat messages, pop up briefly
-- **Invite** opens a panel: copy the link, copy a ready-made **invitation** to paste into email, Teams or WhatsApp,
-  or write it in your **email** app
-- In the meeting: cameras in a grid, **screen sharing** (yours or theirs), **chat** (the **Chat** button shows how
-  many messages you haven't read), the **people** list, mute and camera buttons. It's Daily's call, shown in
-  SnapLain's colours
-- **Record** saves the call to an MP4 in Recent captures: the picture, your microphone and everyone else's sound.
-  Everyone in the meeting is told in the chat when recording starts and stops. Open it in the video editor to trim,
-  zoom or add captions
-- **Waiting room** (on by default, Settings › Meetings › **People ask to join**): people with the link ask to join,
-  and a chip in the header (**Ana is waiting**) opens the list to **Let in** or **Turn away** each one, or let them all
-  in. A notification says when someone knocks while the meeting is in the background. Switch it during the meeting in
-  **Invite**. If your Daily plan doesn't allow it, the meeting starts open and says so
-- **Host** controls in meetings you start: **Mute everyone else**, **People ask to join**, and **Lock the meeting** (no
-  one new can join, the people in stay). Remove someone from the **People** list
-- **End** asks the host to **Leave** (the others carry on) or **End for everyone** (the link stops working); rooms
-  also end by themselves after 4 hours, with a warning 10 minutes before. Leaving a meeting with a waiting room
-  offers to let people in without asking, since no one is left to let them in
-- A link that doesn't work (the meeting has ended or doesn't exist) says so in the window, with **Try again**
-- **Personal meeting link**: **Start my personal meeting** opens your own room, with the **same link every time**
-  (for an email signature or "call me"). Copy it, or get a new one, in Settings › Meetings; ending it for everyone
-  leaves the link working for next time
-- **Schedule a meeting…** makes a **calendar invitation** (`.ics`) for a day, time and length with your personal
-  link, opens it in your calendar app to send, and copies its text to paste in a chat. At the time, start your
-  personal meeting
-- **Join with a link…** joins a meeting someone sent you, inside SnapLain (the link from the clipboard is filled in)
-- Meetings run on **Daily (daily.co)** with your own account: sign up at dashboard.daily.co (free minutes each
-  month, then Daily's per-minute price), copy the API key from **Developers**, and paste it in
-  **Settings › Meetings**. The key is kept encrypted on the PC. Joining needs no key. See `PRIVACY.md`
 
 **Runs in the background**
 - Closing the window keeps SnapLain in the notification area (system tray) with the shortcut still active.
